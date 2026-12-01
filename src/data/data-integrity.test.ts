@@ -5,6 +5,7 @@ import {
   getAllSeasons,
   getSeasonByYear,
   getDriverById,
+  getActive2026Drivers,
   getActive2026Teams,
   getTeamById,
   getTeamDrivers,
@@ -111,6 +112,11 @@ describe('F1DB Historical Data Integrity & Invariants', () => {
       const sauber = getTeamById('sauber');
       expect(sauber).toBeDefined();
       expect(sauber?.isActive2026).toBe(false);
+    });
+
+    it('should contain at least 20 active 2026 drivers (never regressing to 0)', () => {
+      const active2026Drivers = getActive2026Drivers();
+      expect(active2026Drivers.length).toBeGreaterThanOrEqual(20);
     });
 
     it('should have drivers assigned to every active 2026 team', () => {

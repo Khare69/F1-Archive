@@ -29,6 +29,7 @@ export const ConstructorSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   carName: z.string().optional(),
+  carName2026: z.string().nullable().optional(),
   color: z.string(),
   base: z.string(),
   principal: z.string(),
@@ -140,6 +141,12 @@ export function validateTransformedData(data: TransformOutputs): void {
     if ('trackCoordinates' in c) {
       throw new Error(`[Data Invariant Failed] Circuit ${c.id} should NOT have trackCoordinates in summary list!`);
     }
+  }
+
+  // Invariant 4: Active 2026 drivers must be populated (>= 20)
+  const active2026Drivers = data.drivers.filter(d => d.isActive2026);
+  if (active2026Drivers.length < 20) {
+    throw new Error(`[Data Invariant Failed] Expected >= 20 active 2026 drivers, got ${active2026Drivers.length}`);
   }
 
   console.log('✅ All Zod schemas and domain invariants passed successfully!');

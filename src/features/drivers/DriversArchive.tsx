@@ -29,37 +29,19 @@ export const DriversArchive: React.FC = () => {
   const [searchQuery, setSearchQuery] = useQueryState('q', parseAsString.withDefault(''));
   const [sort, setSort] = useQueryState('sort', parseAsString.withDefault('wins:desc'));
 
-  // Validate driverId or default to the first driver
-  const selectedDriver = getDriverById(driverId) || allDrivers[0];
-
-  usePageMeta({
-    title: selectedDriver
-      ? `${selectedDriver.name} (${selectedDriver.code}) — Driver Profile & Career Telemetry`
-      : 'Drivers Roster — Formula 1 History',
-    description: selectedDriver
-      ? `${selectedDriver.name} (${selectedDriver.country}) career statistics. ${selectedDriver.championships} World Drivers' Championships, ${selectedDriver.wins} Grand Prix wins, ${selectedDriver.podiums} podiums, and ${selectedDriver.starts} starts.`
-      : 'Complete Formula 1 drivers registry from 1950 to 2026. Explore World Champions, race wins, podium conversion rates, and career telemetry.',
-    canonicalPath: `/drivers${selectedDriver ? `/${selectedDriver.id}` : ''}`,
-    jsonLd: selectedDriver
-      ? {
-          '@context': 'https://schema.org',
-          '@type': 'Person',
-          name: selectedDriver.name,
-          nationality: selectedDriver.country,
-          birthDate: selectedDriver.birthDate || undefined,
-          jobTitle: 'Formula 1 Racing Driver',
-          description: `${selectedDriver.name} is a Formula 1 racing driver with ${selectedDriver.championships} World Championships and ${selectedDriver.wins} Grand Prix victories.`
-        }
-      : undefined
-  });
-
-  const driverTeam = getTeamById(selectedDriver.teamId);
-  const teamColor = driverTeam?.color || '#00D2FF';
-  const titlesWon = getSeasonsWonByDriver(selectedDriver.id);
+  const rankedDrivers = useMemo(() => {
+    return [...allDrivers].sort(
+      (a, b) =>
+        b.wins - a.wins ||
+        b.championships - a.championships ||
+        (b.starts ?? 0) - (a.starts ?? 0) ||
+        a.name.localeCompare(b.name)
+    );
+  }, [allDrivers]);
 
   // Filter drivers based on category tab & search input
   const filteredDrivers = useMemo(() => {
-    let list = [...allDrivers];
+    let list = [...rankedDrivers];
 
     if (filter === '2026' || filter === 'active') {
       list = list.filter((d) => d.isActive2026);
@@ -84,17 +66,58 @@ export const DriversArchive: React.FC = () => {
 
     // Apply sorting
     if (sort === 'wins:desc') {
-      list.sort((a, b) => b.wins - a.wins);
+      list.sort(
+        (a, b) =>
+          b.wins - a.wins ||
+          b.championships - a.championships ||
+          (b.starts ?? 0) - (a.starts ?? 0) ||
+          a.name.localeCompare(b.name)
+      );
     } else if (sort === 'wins:asc') {
-      list.sort((a, b) => a.wins - b.wins);
+      list.sort((a, b) => a.wins - b.wins || a.name.localeCompare(b.name));
     } else if (sort === 'championships:desc' || sort === 'titles:desc') {
-      list.sort((a, b) => b.championships - a.championships);
+      list.sort(
+        (a, b) =>
+          b.championships - a.championships ||
+          b.wins - a.wins ||
+          a.name.localeCompare(b.name)
+      );
     } else if (sort === 'name:asc') {
       list.sort((a, b) => a.name.localeCompare(b.name));
     }
 
     return list;
-  }, [allDrivers, filter, searchQuery, sort]);
+  }, [rankedDrivers, filter, searchQuery, sort]);
+
+  // Validate driverId or default to top-ranked driver in current view (e.g. Lewis Hamilton)
+  const selectedDriver = getDriverById(driverId) || filteredDrivers[0] || rankedDrivers[0];
+
+  const driverTitleCode = selectedDriver?.code ? ` (${selectedDriver.code})` : '';
+
+  usePageMeta({
+    title: selectedDriver
+      ? `${selectedDriver.name}${driverTitleCode} — Driver Profile & Career Telemetry`
+      : 'Drivers Roster — Formula 1 History',
+    description: selectedDriver
+      ? `${selectedDriver.name} (${selectedDriver.country}) career statistics. ${selectedDriver.championships} World Drivers' Championships, ${selectedDriver.wins} Grand Prix wins, ${selectedDriver.podiums} podiums, and ${selectedDriver.starts} starts.`
+      : 'Complete Formula 1 drivers registry from 1950 to 2026. Explore World Champions, race wins, podium conversion rates, and career telemetry.',
+    canonicalPath: `/drivers${selectedDriver ? `/${selectedDriver.id}` : ''}`,
+    jsonLd: selectedDriver
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'Person',
+          name: selectedDriver.name,
+          nationality: selectedDriver.country,
+          birthDate: selectedDriver.birthDate || undefined,
+          jobTitle: 'Formula 1 Racing Driver',
+          description: `${selectedDriver.name} is a Formula 1 racing driver with ${selectedDriver.championships} World Championships and ${selectedDriver.wins} Grand Prix victories.`
+        }
+      : undefined
+  });
+
+  const driverTeam = getTeamById(selectedDriver.teamId);
+  const teamColor = driverTeam?.color || '#00D2FF';
+  const titlesWon = getSeasonsWonByDriver(selectedDriver.id);
 
   const handleSelectDriver = (id: string) => {
     navigate(`/drivers/${id}`);
@@ -190,14 +213,14 @@ export const DriversArchive: React.FC = () => {
   );
 
   return (
-    <div className="drivers-archive-page archive-layout max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div className="drivers-archive-page w-full min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start w-full">
         {/* Left Sidebar / Timing Tower Roster */}
-        <aside className="lg:col-span-4 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Drivers roster">
-          <div className="flex items-center justify-between text-xs font-telemetry border-b border-slate-800/80 pb-3">
-            <span className="text-cyan-400 font-bold">// DRIVERS ROSTER</span>
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">{allDrivers.length} PILOTS</span>
+        <aside className="w-full min-w-0 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Drivers roster">
+          <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-slate-800/80 pb-3">
+            <span className="text-cyan-400 font-bold whitespace-nowrap">// DRIVERS ROSTER</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-slate-400 whitespace-nowrap">{filteredDrivers.length} PILOTS</span>
               <CopyShareLinkButton />
             </div>
           </div>
@@ -205,20 +228,20 @@ export const DriversArchive: React.FC = () => {
           {/* Head-to-head Quick Link */}
           <Link
             to="/drivers/compare"
-            className="flex items-center justify-between p-2.5 rounded bg-cyan-500/10 border border-cyan-500/30 hover:bg-cyan-500/20 transition-colors"
+            className="flex items-center justify-between gap-2 p-2.5 rounded bg-cyan-500/10 border border-cyan-500/30 hover:bg-cyan-500/20 transition-colors"
           >
-            <span className="text-cyan-400 font-bold text-xs">⚔️ VS COMPARATOR</span>
-            <span className="font-telemetry text-[11px] text-cyan-300">HEAD-TO-HEAD →</span>
+            <span className="text-cyan-400 font-bold text-xs whitespace-nowrap">⚔️ VS COMPARATOR</span>
+            <span className="font-telemetry text-[11px] text-cyan-300 whitespace-nowrap">HEAD-TO-HEAD →</span>
           </Link>
 
           {/* Category Tabs: Active 2026 / Champions / All */}
-          <div className="grid grid-cols-3 gap-1 bg-slate-950/60 p-1 rounded border border-slate-800">
+          <div className="flex flex-wrap gap-1.5 bg-slate-950/60 p-1.5 rounded border border-slate-800">
             <button
               type="button"
-              className={`py-1.5 text-[11px] font-telemetry font-bold rounded transition-colors ${
+              className={`flex-1 min-w-fit px-2 py-1.5 text-[11px] font-telemetry font-bold whitespace-nowrap rounded transition-colors ${
                 filter === '2026' || filter === 'active'
                   ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 active'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
               onClick={() => setFilter('2026')}
             >
@@ -226,10 +249,10 @@ export const DriversArchive: React.FC = () => {
             </button>
             <button
               type="button"
-              className={`py-1.5 text-[11px] font-telemetry font-bold rounded transition-colors ${
+              className={`flex-1 min-w-fit px-2 py-1.5 text-[11px] font-telemetry font-bold whitespace-nowrap rounded transition-colors ${
                 filter === 'champions'
                   ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30 active'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
               onClick={() => setFilter('champions')}
             >
@@ -237,10 +260,10 @@ export const DriversArchive: React.FC = () => {
             </button>
             <button
               type="button"
-              className={`py-1.5 text-[11px] font-telemetry font-bold rounded transition-colors ${
+              className={`flex-1 min-w-fit px-2 py-1.5 text-[11px] font-telemetry font-bold whitespace-nowrap rounded transition-colors ${
                 filter === 'all'
                   ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 active'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
               onClick={() => setFilter('all')}
             >
@@ -275,7 +298,7 @@ export const DriversArchive: React.FC = () => {
         </aside>
 
         {/* Main Content Area */}
-        <main className="lg:col-span-8 space-y-6">
+        <main className="w-full min-w-0 space-y-6">
           {/* Driver Hero Panel */}
           <div
             className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-6 relative overflow-hidden"

@@ -19,6 +19,7 @@ import type {
   RawCountry,
   RawSeasonDriverStanding,
   RawSeasonConstructorStanding,
+  RawSeasonEntrantDriver,
   GeoJSONCollection,
   TeamConfig
 } from './types';
@@ -101,6 +102,7 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     name: 'Scuderia Ferrari',
     color: '#E8002D',
     carName: 'SF-24',
+    carName2026: '2026 Regulation Spec',
     base: 'Maranello, Italy',
     principal: 'Frédéric Vasseur',
     powerUnit: 'Ferrari 066/12 V6 Turbo Hybrid',
@@ -112,13 +114,15 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Ferrari 2026 V6 Turbo (350kW MGU-K)',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   mclaren: {
     name: 'McLaren F1 Team',
     color: '#FF8000',
     carName: 'MCL38',
+    carName2026: '2026 Regulation Spec',
     base: 'Woking, United Kingdom',
     principal: 'Andrea Stella',
     powerUnit: 'Mercedes-AMG F1 M15 V6 Turbo Hybrid',
@@ -130,13 +134,15 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Mercedes-AMG 2026 V6 Turbo',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   redbull: {
     name: 'Red Bull Racing',
     color: '#3671C6',
     carName: 'RB20',
+    carName2026: '2026 Regulation Spec',
     base: 'Milton Keynes, United Kingdom',
     principal: 'Christian Horner',
     powerUnit: 'Honda RBPT V6 Turbo Hybrid',
@@ -148,13 +154,15 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Red Bull Ford Powertrains 2026',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   mercedes: {
     name: 'Mercedes-AMG PETRONAS',
     color: '#C0C0C0',
     carName: 'W15',
+    carName2026: '2026 Regulation Spec',
     base: 'Brackley, United Kingdom',
     principal: 'Toto Wolff',
     powerUnit: 'Mercedes-AMG F1 M15 V6 Turbo Hybrid',
@@ -166,13 +174,15 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Mercedes-AMG 2026 V6 Turbo',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   astonmartin: {
     name: 'Aston Martin Aramco',
     color: '#229971',
     carName: 'AMR24',
+    carName2026: '2026 Regulation Spec',
     base: 'Silverstone, United Kingdom',
     principal: 'Mike Krack',
     powerUnit: 'Mercedes-AMG F1 M15 V6 Turbo Hybrid',
@@ -184,13 +194,15 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Honda Works 2026 Power Unit',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   alpine: {
     name: 'BWT Alpine F1 Team',
     color: '#0093CC',
     carName: 'A524',
+    carName2026: '2026 Regulation Spec',
     base: 'Enstone, United Kingdom',
     principal: 'Oliver Oakes',
     powerUnit: 'Renault E-Tech RE24 V6 Turbo Hybrid',
@@ -202,13 +214,15 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Mercedes-AMG Customer 2026 Power Unit',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   williams: {
     name: 'Williams Racing',
     color: '#041E42',
     carName: 'FW46',
+    carName2026: '2026 Regulation Spec',
     base: 'Grove, United Kingdom',
     principal: 'James Vowles',
     powerUnit: 'Mercedes-AMG F1 M15 V6 Turbo Hybrid',
@@ -220,13 +234,15 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Mercedes-AMG 2026 V6 Turbo',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   rb: {
     name: 'Racing Bulls',
     color: '#6692FF',
     carName: 'VCARB 01',
+    carName2026: '2026 Regulation Spec',
     base: 'Faenza, Italy',
     principal: 'Laurent Mekies',
     powerUnit: 'Honda RBPT V6 Turbo Hybrid',
@@ -238,7 +254,8 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Red Bull Ford Powertrains 2026',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   sauber: {
@@ -259,6 +276,7 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     name: 'MoneyGram Haas F1 Team',
     color: '#B6BABD',
     carName: 'VF-24',
+    carName2026: '2026 Regulation Spec',
     base: 'Kannapolis, United States',
     principal: 'Ayao Komatsu',
     powerUnit: 'Ferrari 066/12 V6 Turbo Hybrid',
@@ -270,13 +288,15 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Ferrari 2026 Customer Power Unit / Toyota Gazoo Technical',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   audi: {
     name: 'Audi F1 Team',
     color: '#E00000',
-    carName: 'Audi Works 2026',
+    carName: '2026 Regulation Spec',
+    carName2026: '2026 Regulation Spec',
     base: 'Neuburg an der Donau, Germany',
     principal: 'Mattia Binotto',
     powerUnit: 'Audi F1 Hybrid V6',
@@ -288,13 +308,15 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'Audi 2026 F1 Power Unit',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   },
   cadillac: {
     name: 'Cadillac Formula 1 Team',
     color: '#FFD700',
-    carName: 'Cadillac 2026',
+    carName: '2026 Regulation Spec',
+    carName2026: '2026 Regulation Spec',
     base: 'Fishers, Indiana, United States',
     principal: 'Team Principal',
     powerUnit: 'Ferrari / GM Powertrain',
@@ -306,7 +328,8 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     specs2026: {
       powerUnit: 'GM / Cadillac 2026 Hybrid',
       weight: '768 kg',
-      activeAero: true
+      activeAero: true,
+      carName: '2026 Regulation Spec'
     }
   }
 };
@@ -474,6 +497,9 @@ export async function transformF1Data(
     : [];
   const rawSeasonConstructorStandings: RawSeasonConstructorStanding[] = fs.existsSync(path.join(f1dbDir, 'f1db-seasons-constructor-standings.json'))
     ? readJson('f1db-seasons-constructor-standings.json')
+    : [];
+  const rawSeasonEntrantDrivers: RawSeasonEntrantDriver[] = fs.existsSync(path.join(f1dbDir, 'f1db-seasons-entrants-drivers.json'))
+    ? readJson('f1db-seasons-entrants-drivers.json')
     : [];
 
   const countryNameMap = new Map<string, string>();
@@ -646,6 +672,7 @@ export async function transformF1Data(
       id: canonicalId,
       name: cfg.name,
       carName: cfg.carName,
+      carName2026: cfg.carName2026 ?? null,
       color: cfg.color,
       base: cfg.base,
       principal: cfg.principal,
@@ -678,6 +705,7 @@ export async function transformF1Data(
         id: cId,
         name: rc.name,
         carName: `${rc.name} Historic Chassis`,
+        carName2026: null,
         color: '#8A94A6',
         base: rc.countryId || 'Historic',
         principal: 'Team Principal',
@@ -702,6 +730,25 @@ export async function transformF1Data(
 
   // ── Process Drivers ──
   console.log('🏎️ Processing drivers with accurate scoring & chronological finishes...');
+  const active2026Drivers = new Set<string>();
+  const active2026TeamByDriver = new Map<string, string>();
+  for (const sed of rawSeasonEntrantDrivers) {
+    if (sed.year === 2026 && !sed.testDriver && sed.driverId) {
+      active2026Drivers.add(sed.driverId);
+      if (sed.constructorId) {
+        active2026TeamByDriver.set(sed.driverId, normalizeTeamId(sed.constructorId));
+      }
+    }
+  }
+  for (const res of rawResults) {
+    if (res.year === 2026 && res.driverId) {
+      active2026Drivers.add(res.driverId);
+      if (res.constructorId && !active2026TeamByDriver.has(res.driverId)) {
+        active2026TeamByDriver.set(res.driverId, normalizeTeamId(res.constructorId));
+      }
+    }
+  }
+
   const drivers: any[] = [];
 
   for (const d of rawDrivers) {
@@ -758,9 +805,16 @@ export async function transformF1Data(
     const primaryId = DRIVER_SLUG_TO_CODE[d.id] || d.id;
     const isLegend = (d.totalChampionshipWins ?? 0) > 0 || wins >= 10;
 
-    // Find latest teamId for driver
-    const latestResult = dResults[dResults.length - 1];
-    const teamId = latestResult ? normalizeTeamId(latestResult.constructorId) : 'historic';
+    // Find latest teamId for driver chronologically
+    const latestResult = dResults.reduce<RawResult | undefined>((best, curr) => {
+      if (!best) return curr;
+      if (curr.year !== best.year) return curr.year > best.year ? curr : best;
+      return curr.round >= best.round ? curr : best;
+    }, undefined);
+    const isActive2026 = active2026Drivers.has(d.id);
+    const teamId =
+      active2026TeamByDriver.get(d.id) ||
+      (latestResult ? normalizeTeamId(latestResult.constructorId) : 'historic');
     const winRate = starts > 0 ? Number(((wins / starts) * 100).toFixed(1)) : 0;
     const podiumRate = starts > 0 ? Number(((podiums / starts) * 100).toFixed(1)) : 0;
 
@@ -785,7 +839,7 @@ export async function transformF1Data(
       dateOfBirth: d.dateOfBirth ?? null,
       birthDate: d.dateOfBirth ?? null,
       isLegend,
-      isActive2026: false,
+      isActive2026,
       raceFinishes: sortedFinishes
     });
   }

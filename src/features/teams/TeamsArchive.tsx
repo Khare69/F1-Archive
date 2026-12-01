@@ -29,8 +29,27 @@ export const TeamsArchive: React.FC = () => {
     parseAsStringLiteral(['2026', 'historic', 'all', 'active'] as const).withDefault('2026')
   );
 
-  // Validate teamId or default to the first team
-  const selectedTeam = getTeamById(teamId) || allTeams[0];
+  const visibleTeams = useMemo(() => {
+    if (grid === '2026' || grid === 'active') return getActive2026Teams();
+    if (grid === 'historic') return getHistoricTeams();
+    return allTeams;
+  }, [grid, allTeams]);
+
+  // Validate teamId or default to the first visible team
+  const selectedTeam = getTeamById(teamId) || visibleTeams[0] || allTeams[0];
+  const is2026ActiveSpec = Boolean(selectedTeam.isActive2026 && selectedTeam.specs2026);
+  const displayedChassis = is2026ActiveSpec
+    ? selectedTeam.carName2026 || selectedTeam.specs2026?.carName || '2026 Regulation Spec'
+    : selectedTeam.carName;
+  const displayedPowerUnit = is2026ActiveSpec
+    ? selectedTeam.specs2026!.powerUnit
+    : selectedTeam.specs.powerUnit;
+  const displayedWeight = is2026ActiveSpec
+    ? selectedTeam.specs2026!.weight
+    : selectedTeam.specs.weight;
+  const displayedAero = is2026ActiveSpec && selectedTeam.specs2026?.activeAero
+    ? 'Active Aero (X / Z-Mode)'
+    : `${selectedTeam.specs.downforce} Downforce`;
 
   usePageMeta({
     title: selectedTeam ? `${selectedTeam.name} — Formula 1 Constructor Profile` : 'Constructors Archive — Formula 1',
@@ -50,12 +69,6 @@ export const TeamsArchive: React.FC = () => {
 
   const teamDrivers = getTeamDrivers(selectedTeam.id);
   const seasonsWon = getSeasonsWonByTeam(selectedTeam.id);
-
-  const visibleTeams = useMemo(() => {
-    if (grid === '2026' || grid === 'active') return getActive2026Teams();
-    if (grid === 'historic') return getHistoricTeams();
-    return allTeams;
-  }, [grid, allTeams]);
 
   const handleSelectTeam = (id: string) => {
     navigate(`/teams/${id}`);
@@ -114,26 +127,26 @@ export const TeamsArchive: React.FC = () => {
   );
 
   return (
-    <div className="teams-archive-page archive-layout max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div className="teams-archive-page w-full min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start w-full">
         {/* Left Sidebar / Timing Tower */}
-        <aside className="lg:col-span-4 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Constructors list">
-          <div className="flex items-center justify-between text-xs font-telemetry border-b border-slate-800/80 pb-3">
-            <span className="text-cyan-400 font-bold">// CONSTRUCTORS</span>
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">{visibleTeams.length} TEAMS</span>
+        <aside className="w-full min-w-0 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Constructors list">
+          <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-slate-800/80 pb-3">
+            <span className="text-cyan-400 font-bold whitespace-nowrap">// CONSTRUCTORS</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-slate-400 whitespace-nowrap">{visibleTeams.length} TEAMS</span>
               <CopyShareLinkButton />
             </div>
           </div>
 
           {/* Filter Tabs: Active 2026 / Historic / All */}
-          <div className="grid grid-cols-3 gap-1 bg-slate-950/60 p-1 rounded border border-slate-800">
+          <div className="flex flex-wrap gap-1.5 bg-slate-950/60 p-1.5 rounded border border-slate-800">
             <button
               type="button"
-              className={`py-1.5 text-[11px] font-telemetry font-bold rounded transition-colors ${
+              className={`flex-1 min-w-fit px-2 py-1.5 text-[11px] font-telemetry font-bold whitespace-nowrap rounded transition-colors ${
                 grid === '2026' || grid === 'active'
                   ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 active'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
               onClick={() => setGrid('2026')}
             >
@@ -141,10 +154,10 @@ export const TeamsArchive: React.FC = () => {
             </button>
             <button
               type="button"
-              className={`py-1.5 text-[11px] font-telemetry font-bold rounded transition-colors ${
+              className={`flex-1 min-w-fit px-2 py-1.5 text-[11px] font-telemetry font-bold whitespace-nowrap rounded transition-colors ${
                 grid === 'historic'
                   ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 active'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
               onClick={() => setGrid('historic')}
             >
@@ -152,10 +165,10 @@ export const TeamsArchive: React.FC = () => {
             </button>
             <button
               type="button"
-              className={`py-1.5 text-[11px] font-telemetry font-bold rounded transition-colors ${
+              className={`flex-1 min-w-fit px-2 py-1.5 text-[11px] font-telemetry font-bold whitespace-nowrap rounded transition-colors ${
                 grid === 'all'
                   ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 active'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
               onClick={() => setGrid('all')}
             >
@@ -179,15 +192,15 @@ export const TeamsArchive: React.FC = () => {
         </aside>
 
         {/* Main Content Area */}
-        <main className="lg:col-span-8 space-y-6">
+        <main className="w-full min-w-0 space-y-6">
           {/* Team Hero Header */}
           <div
             className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-6 relative overflow-hidden"
             style={{ borderLeft: `4px solid ${selectedTeam.color}` }}
           >
             <div className="flex flex-col sm:flex-row justify-between items-start gap-6">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded bg-slate-900 border border-slate-700/60 p-2 flex items-center justify-center">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-16 h-16 shrink-0 rounded bg-slate-900 border border-slate-700/60 p-2 flex items-center justify-center">
                   <FallbackImage
                     src={selectedTeam.logoUrl}
                     alt={`${selectedTeam.name} Logo`}
@@ -197,7 +210,7 @@ export const TeamsArchive: React.FC = () => {
                     className="w-full h-full object-contain"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 font-telemetry text-xs text-slate-400 flex-wrap mb-1">
                     <span>CONSTRUCTOR ID: #{selectedTeam.id.toUpperCase()}</span>
                     <span>•</span>
@@ -208,16 +221,23 @@ export const TeamsArchive: React.FC = () => {
                   <h1 className="text-3xl font-black text-slate-100 tracking-tight font-headline" style={{ color: selectedTeam.color }}>
                     {selectedTeam.name}
                   </h1>
-                  <span className="font-telemetry text-xs text-slate-400 block mt-1">
-                    CHASSIS: <strong className="text-slate-200">{selectedTeam.carName}</strong>
-                  </span>
+                  <div className="flex items-center gap-2 flex-wrap mt-1">
+                    <span className="font-telemetry text-xs text-slate-400">
+                      CHASSIS: <strong className="text-slate-200">{displayedChassis}</strong>
+                    </span>
+                    {is2026ActiveSpec && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-telemetry font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                        2026 GRID ENTRY
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div>
+              <div className="shrink-0">
                 <Link
                   to={`/cars/${selectedTeam.id}`}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded text-xs font-telemetry font-bold tracking-wider uppercase border transition-colors hover:brightness-125"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded text-xs font-telemetry font-bold tracking-wider uppercase border transition-colors hover:brightness-125 whitespace-nowrap"
                   style={{
                     borderColor: selectedTeam.color,
                     backgroundColor: `${selectedTeam.color}22`,
@@ -310,19 +330,19 @@ export const TeamsArchive: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">POWER UNIT</span>
-                <strong className="text-slate-200 text-sm font-headline block mt-1">{selectedTeam.specs.powerUnit}</strong>
+                <strong className="text-slate-200 text-sm font-headline block mt-1">{displayedPowerUnit}</strong>
               </div>
               <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">CHASSIS</span>
-                <strong className="text-slate-200 text-sm font-headline block mt-1">{selectedTeam.specs.chassis}</strong>
+                <strong className="text-slate-200 text-sm font-headline block mt-1">{displayedChassis}</strong>
               </div>
               <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">MINIMUM WEIGHT</span>
-                <strong className="text-slate-200 text-sm font-headline block mt-1">{selectedTeam.specs.weight}</strong>
+                <strong className="text-slate-200 text-sm font-headline block mt-1">{displayedWeight}</strong>
               </div>
               <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">AERODYNAMICS</span>
-                <strong className="text-slate-200 text-sm font-headline block mt-1">{selectedTeam.specs.downforce} Downforce</strong>
+                <strong className="text-slate-200 text-sm font-headline block mt-1">{displayedAero}</strong>
               </div>
               <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">TOP SPEED</span>
