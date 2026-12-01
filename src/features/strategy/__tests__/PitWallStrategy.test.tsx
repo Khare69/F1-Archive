@@ -89,4 +89,29 @@ describe('PitWallStrategy Component', () => {
       expect(lapsInput.value).toBe('78');
     });
   });
+
+  it('exposes all 9 circuit presets, weather/temp/traffic controls, and live CustomStrategyBuilder', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/pitwall" element={<PitWallStrategy />} />
+      </Routes>,
+      '/pitwall'
+    );
+
+    const circuitSelect = screen.getByLabelText(/CIRCUIT:/i) as HTMLSelectElement;
+    expect(circuitSelect.options.length).toBe(9);
+    expect(screen.getByTestId('custom-strategy-builder')).toBeInTheDocument();
+    expect(screen.getByTestId('custom-strategy-delta-badge')).toBeInTheDocument();
+
+    // Add a 3rd stint and toggle weather to Mixed Rain + Traffic Penalty
+    fireEvent.click(screen.getByRole('button', { name: /\+ Add Stint/i }));
+    expect(screen.getByText('STINT 3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Mixed Rain/i }));
+    expect(screen.getByLabelText(/Rain start lap/i)).toBeInTheDocument();
+
+    const trafficBtn = screen.getByRole('button', { name: /Clean Air Rejoin: OFF/i });
+    fireEvent.click(trafficBtn);
+    expect(screen.getByRole('button', { name: /Traffic Penalty: ON/i })).toBeInTheDocument();
+  });
 });
