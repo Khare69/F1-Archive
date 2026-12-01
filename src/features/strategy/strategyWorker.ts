@@ -1,6 +1,7 @@
 import {
   runMonteCarloStrategies,
   sanitizeStrategyParams,
+  type StintConfig,
   type StrategyEngineParams,
   type StrategySimulationResult,
 } from './strategyMath';
@@ -15,6 +16,7 @@ export interface WorkerStartMessage {
 export interface StrategyWorkerDispatchMessage {
   requestId: number;
   params: Partial<StrategyEngineParams>;
+  customStints?: StintConfig[];
 }
 
 export interface WorkerProgressMessage {
@@ -56,10 +58,10 @@ self.onmessage = (event: MessageEvent<WorkerInMessage>) => {
 
   // Modern requestId + StrategyEngineParams protocol
   if ('requestId' in data && 'params' in data && data.params) {
-    const { requestId, params } = data;
+    const { requestId, params, customStints } = data;
     try {
       const sanitized = sanitizeStrategyParams(params);
-      const result = runMonteCarloStrategies(sanitized);
+      const result = runMonteCarloStrategies(sanitized, customStints);
       self.postMessage({
         requestId,
         result,

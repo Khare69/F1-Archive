@@ -42,6 +42,33 @@ export async function executeRawSql(
   return sqlClient.executeQuery(sql, [], options);
 }
 
+export interface CompiledVisualQuery {
+  title: string;
+  explanation: string;
+  sql: string;
+  params: (string | number)[];
+  chartType: 'bar' | 'table' | 'line';
+  compareDrivers?: [string, string];
+}
+
+export async function executeCompiledQuery(
+  compiled: CompiledVisualQuery,
+  options: SqlQueryOptions = {}
+): Promise<HistorianQueryResult> {
+  const result = await sqlClient.executeQuery(compiled.sql, compiled.params, {
+    ...options,
+    naturalPrompt: compiled.title
+  });
+
+  return {
+    ...result,
+    queryTitle: compiled.title,
+    explanation: compiled.explanation,
+    chartType: compiled.chartType,
+    compareDrivers: compiled.compareDrivers
+  };
+}
+
 export async function executeNaturalLanguageQuery(
   input: string,
   options: SqlQueryOptions = {}
@@ -75,7 +102,8 @@ export async function executeNaturalLanguageQuery(
     ...result,
     queryTitle: parsed.title,
     explanation: parsed.explanation,
-    chartType: parsed.chartType
+    chartType: parsed.chartType,
+    compareDrivers: parsed.compareDrivers
   };
 }
 

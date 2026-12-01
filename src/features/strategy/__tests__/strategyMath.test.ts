@@ -188,5 +188,76 @@ describe('strategyMath pure deterministic engine', () => {
         expect(Number.isNaN(strat.winRatePct)).toBe(false);
       }
     });
+
+    it('increases tyre degradation monotonically when track temperature increases', () => {
+      const coolLap20 = computeStintLapTime(20, 20, 52, 'SOFT', {
+        ...DEFAULT_STRATEGY_PARAMS,
+        trackTempC: 22,
+      });
+      const hotLap20 = computeStintLapTime(20, 20, 52, 'SOFT', {
+        ...DEFAULT_STRATEGY_PARAMS,
+        trackTempC: 50,
+      });
+
+      expect(hotLap20).toBeGreaterThan(coolLap20);
+    });
+
+    it('applies wet-weather penalties to slick compounds and dry-track overheating to wets', () => {
+      const wetTrackParams = {
+        ...DEFAULT_STRATEGY_PARAMS,
+        weather: 'wet' as const,
+      };
+      const slickInWet = computeStintLapTime(1, 10, 52, 'MEDIUM', wetTrackParams);
+      const interInWet = computeStintLapTime(1, 10, 52, 'INTER', wetTrackParams);
+      expect(interInWet).toBeLessThan(slickInWet);
+
+      const interInDry = computeStintLapTime(1, 10, 52, 'INTER', {
+        ...DEFAULT_STRATEGY_PARAMS,
+        weather: 'dry',
+      });
+      const medInDry = computeStintLapTime(1, 10, 52, 'MEDIUM', {
+        ...DEFAULT_STRATEGY_PARAMS,
+        weather: 'dry',
+      });
+      expect(medInDry).toBeLessThan(interInDry);
+
+      const mixedParams = {
+        ...DEFAULT_STRATEGY_PARAMS,
+        weather: 'mixed' as const,
+        rainStartLap: 15,
+        rainEndLap: 25,
+      };
+      const slickBeforeRain = computeStintLapTime(1, 10, 52, 'SOFT', mixedParams);
+      const slickDuringRain = computeStintLapTime(1, 20, 52, 'SOFT', mixedParams);
+      expect(slickDuringRain).toBeGreaterThan(slickBeforeRain + 8);
+    });
+
+    it('penalizes 2-stop more than 1-stop when rejoining traffic penalty is enabled', () => {
+      const cleanAir = runMonteCarloStrategies({ seed: 42, iterations: 300, trafficPenalty: false });
+      const dirtyTraffic = runMonteCarloStrategies({ seed: 42, iterations: 300, trafficPenalty: true });
+
+      const cleanTwoStop = cleanAir.strategies.find((s) => s.stops === 2)!;
+      const dirtyTwoStop = dirtyTraffic.strategies.find((s) => s.stops === 2)!;
+      const cleanOneStop = cleanAir.strategies.find((s) => s.stops === 1)!;
+      const dirtyOneStop = dirtyTraffic.strategies.find((s) => s.stops === 1)!;
+
+      // 2-stop loses 2 x 1.6s = 3.2s; 1-stop loses 1 x 1.6s = 1.6s
+      expect(dirtyTwoStop.baseTotalTimeSec - cleanTwoStop.baseTotalTimeSec).toBeCloseTo(3.2, 2);
+      expect(dirtyOneStop.baseTotalTimeSec - cleanOneStop.baseTotalTimeSec).toBeCloseTo(1.6, 2);
+    });
+
+    it('evaluates custom user stints alongside the 3 baseline archetypes deterministically', () => {
+      const customStints = [
+        { compound: 'SOFT' as const, laps: 18 },
+        { compound: 'HARD' as const, laps: 34 },
+      ];
+      const sim = runMonteCarloStrategies({ seed: 42, iterations: 400 }, customStints);
+
+      expect(sim.strategies.length).toBe(3);
+      expect(Math.round(sim.strategies.reduce((a, s) => a + s.winRatePct, 0))).toBe(100);
+      expect(sim.customStrategy).toBeDefined();
+      expect(sim.customStrategy!.lapByLapPaceSec.length).toBe(52);
+      expect(Number.isFinite(sim.customStrategy!.deltaVsOptimalSec)).toBe(true);
+    });
   });
 });

@@ -68,11 +68,11 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
 
   return (
     <header className="sticky top-0 z-40 h-14 bg-canvas/90 backdrop-blur-md border-b border-white/10">
-      <div className="max-w-7xl mx-auto h-full px-4 flex items-center justify-between gap-4">
+      <div className="max-w-[1440px] mx-auto h-full px-4 flex items-center justify-between gap-2 lg:gap-4">
         {/* Brand */}
         <Link
           to="/"
-          className="flex items-center gap-2 group shrink-0"
+          className="flex items-center gap-2 group shrink-0 whitespace-nowrap"
           onClick={() => setMobileMenuOpen(false)}
         >
           <div className="flex items-center text-sm font-bold tracking-tight">
@@ -80,23 +80,23 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
             <span className="text-white/40 mx-1 font-mono">//</span>
             <span className="text-white tracking-widest font-mono text-xs">ARCHIVE</span>
           </div>
-          <span className="hidden xl:inline text-[9px] font-mono tracking-widest text-neutral-500 uppercase">
+          <span className="hidden 2xl:inline text-[9px] font-mono tracking-widest text-neutral-500 uppercase whitespace-nowrap">
             THE EVOLUTION OF SPEED
           </span>
         </Link>
 
         {/* Center Desktop Navigation: Exactly 5 Hubs */}
         <nav
-          className="hidden md:flex items-center gap-1 h-full"
+          className="hidden md:flex items-center gap-0.5 lg:gap-1 h-full shrink-0"
           aria-label="Main Hub Navigation"
         >
           {/* 1. Home */}
-          <div className="relative flex items-center h-full">
+          <div className="relative flex items-center h-full shrink-0">
             <Link
               to="/"
               data-testid="hub-nav-item"
               aria-current={homeActive ? 'page' : undefined}
-              className={`relative flex items-center h-full px-3 text-xs font-mono uppercase tracking-wider transition-colors ${
+              className={`relative flex items-center h-full px-2.5 xl:px-3 text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
                 homeActive
                   ? 'text-white font-bold active'
                   : 'text-neutral-400 hover:text-white'
@@ -114,12 +114,12 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
           </div>
 
           {/* 2. Archive */}
-          <div className="relative flex items-center h-full">
+          <div className="relative flex items-center h-full shrink-0">
             <Link
               to="/seasons"
               data-testid="hub-nav-item"
               aria-current={archiveActive ? 'page' : undefined}
-              className={`relative flex items-center h-full pl-3 pr-1 text-xs font-mono uppercase tracking-wider transition-colors ${
+              className={`relative flex items-center h-full pl-2.5 xl:pl-3 pr-1 text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
                 archiveActive
                   ? 'text-white font-bold active'
                   : 'text-neutral-400 hover:text-white'
@@ -138,7 +138,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="p-1 mr-1 text-neutral-400 hover:text-white rounded hover:bg-white/5 transition-colors"
+                  className="p-1 mr-1 text-neutral-400 hover:text-white rounded hover:bg-white/5 transition-colors shrink-0"
                   aria-label="Archive sub-menu"
                 >
                   <ChevronDown className="w-3 h-3" />
@@ -171,18 +171,18 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
           </div>
 
           {/* 3. Telemetry & Strategy */}
-          <div className="relative flex items-center h-full">
+          <div className="relative flex items-center h-full shrink-0">
             <Link
               to="/telemetry"
               data-testid="hub-nav-item"
               aria-current={telemetryActive ? 'page' : undefined}
-              className={`relative flex items-center h-full pl-3 pr-1 text-xs font-mono uppercase tracking-wider transition-colors ${
+              className={`relative flex items-center h-full pl-2.5 xl:pl-3 pr-1 text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
                 telemetryActive
                   ? 'text-white font-bold active'
                   : 'text-neutral-400 hover:text-white'
               }`}
             >
-              Telemetry &amp; Strategy
+              Telemetry<span className="hidden xl:inline">{' '}&amp; Strategy</span>
               {telemetryActive && (
                 <motion.div
                   layoutId={shouldReduceMotion ? undefined : 'active-hub-indicator'}
@@ -195,7 +195,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="p-1 mr-1 text-neutral-400 hover:text-white rounded hover:bg-white/5 transition-colors"
+                  className="p-1 mr-1 text-neutral-400 hover:text-white rounded hover:bg-white/5 transition-colors shrink-0"
                   aria-label="Telemetry & Strategy sub-menu"
                 >
                   <ChevronDown className="w-3 h-3" />
@@ -216,12 +216,12 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
           </div>
 
           {/* 4. 3D Lab */}
-          <div className="relative flex items-center h-full">
+          <div className="relative flex items-center h-full shrink-0">
             <Link
               to="/lab"
               data-testid="hub-nav-item"
               aria-current={labActive ? 'page' : undefined}
-              className={`relative flex items-center h-full px-3 text-xs font-mono uppercase tracking-wider transition-colors ${
+              className={`relative flex items-center h-full px-2.5 xl:px-3 text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
                 labActive
                   ? 'text-white font-bold active'
                   : 'text-neutral-400 hover:text-white'
@@ -239,12 +239,12 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
           </div>
 
           {/* 5. SQL Historian */}
-          <div className="relative flex items-center h-full">
+          <div className="relative flex items-center h-full shrink-0">
             <Link
               to="/historian"
               data-testid="hub-nav-item"
               aria-current={historianActive ? 'page' : undefined}
-              className={`relative flex items-center h-full px-3 text-xs font-mono uppercase tracking-wider transition-colors ${
+              className={`relative flex items-center h-full px-2.5 xl:px-3 text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
                 historianActive
                   ? 'text-white font-bold active'
                   : 'text-neutral-400 hover:text-white'
@@ -263,12 +263,12 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
         </nav>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
           {/* Audience Depth Mode Switcher (Learn | Pro | Dev) */}
           <div
             role="group"
             aria-label="Audience Depth Mode"
-            className="flex items-center p-0.5 rounded-[4px] bg-[#11151E] border border-white/10 text-[10px] font-mono tracking-wider"
+            className="flex items-center p-0.5 rounded-[4px] bg-[#11151E] border border-white/10 text-[10px] font-mono tracking-wider whitespace-nowrap shrink-0"
           >
             <button
               type="button"
@@ -276,7 +276,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               aria-pressed={mode === 'beginner'}
               data-testid="mode-btn-beginner"
               title="Learn Mode (Beginner glossary & insights)"
-              className={`px-2 py-1 rounded-[3px] transition-colors ${
+              className={`px-2 py-1 rounded-[3px] whitespace-nowrap transition-colors ${
                 mode === 'beginner'
                   ? 'bg-crimson text-white font-bold'
                   : 'text-neutral-400 hover:text-white'
@@ -290,7 +290,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               aria-pressed={mode === 'enthusiast'}
               data-testid="mode-btn-enthusiast"
               title="Pro Mode (Telemetry & data-rich analytics)"
-              className={`px-2 py-1 rounded-[3px] transition-colors ${
+              className={`px-2 py-1 rounded-[3px] whitespace-nowrap transition-colors ${
                 mode === 'enthusiast'
                   ? 'bg-white/15 text-white font-bold'
                   : 'text-neutral-400 hover:text-white'
@@ -304,7 +304,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               aria-pressed={mode === 'developer'}
               data-testid="mode-btn-developer"
               title="Dev Mode (Architecture & inspect query)"
-              className={`px-2 py-1 rounded-[3px] transition-colors ${
+              className={`px-2 py-1 rounded-[3px] whitespace-nowrap transition-colors ${
                 mode === 'developer'
                   ? 'bg-white/15 text-white font-bold'
                   : 'text-neutral-400 hover:text-white'
@@ -317,14 +317,14 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
           {onOpenSearch && (
             <button
               type="button"
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-surface/80 hover:bg-surface-elevated border border-white/10 hover:border-white/20 text-xs text-neutral-300 font-mono transition-colors"
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-surface/80 hover:bg-surface-elevated border border-white/10 hover:border-white/20 text-xs text-neutral-300 font-mono whitespace-nowrap shrink-0 transition-colors"
               onClick={onOpenSearch}
               aria-label="Search database (Ctrl+K)"
               title="Search Archive (Ctrl+K)"
             >
-              <Search className="w-3.5 h-3.5 text-neutral-400" />
-              <span className="hidden sm:inline text-xs">Search...</span>
-              <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-neutral-400 bg-white/5 border border-white/10 rounded">
+              <Search className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+              <span className="hidden lg:inline text-xs whitespace-nowrap">Search...</span>
+              <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-neutral-400 bg-white/5 border border-white/10 rounded whitespace-nowrap shrink-0">
                 Ctrl K
               </kbd>
             </button>
@@ -333,7 +333,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
           {onOpenShortcuts && (
             <button
               type="button"
-              className="flex items-center justify-center w-8 h-8 rounded hover:bg-white/5 text-neutral-400 hover:text-white transition-colors"
+              className="flex items-center justify-center w-8 h-8 rounded hover:bg-white/5 text-neutral-400 hover:text-white transition-colors shrink-0"
               onClick={onOpenShortcuts}
               aria-label="Keyboard Shortcuts (?)"
               title="Keyboard Shortcuts (?)"
@@ -342,8 +342,8 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
             </button>
           )}
 
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.03] border border-white/5 font-mono text-[10px] text-neutral-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.03] border border-white/5 font-mono text-[10px] text-neutral-400 whitespace-nowrap shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <span>RACE CONTROL // ONLINE</span>
           </div>
 

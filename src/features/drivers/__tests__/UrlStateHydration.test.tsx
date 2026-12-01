@@ -89,7 +89,7 @@ describe('UrlStateHydration & Shareable State', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Alain Prost/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Alain Prost/i).length).toBeGreaterThan(0);
     });
 
     // Check search input value

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   buildOpenF1TelemetryComparison,
+  fetchOpenF1Sessions,
   type OpenF1Session,
 } from '../openF1TelemetryBuilder';
 import type { ValidatedTelemetryPack } from '../telemetryPackSchema';
@@ -10,16 +11,39 @@ export interface LiveSessionLoaderProps {
   className?: string;
 }
 
+const OPENF1_YEARS = [2026, 2025, 2024, 2023];
+
 export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
   onPackLoaded,
   className = '',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [selectedYear, setSelectedYear] = useState<number>(2024);
+  const [sessions, setSessions] = useState<OpenF1Session[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
   const [sessionKey, setSessionKey] = useState<number>(9158); // Silverstone 2023 Qualifying sample
   const [driverA, setDriverA] = useState<number>(1); // Verstappen
   const [driverB, setDriverB] = useState<number>(4); // Norris
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleFetchSessionsForYear = async (year: number) => {
+    setSelectedYear(year);
+    setIsLoadingSessions(true);
+    setErrorMsg(null);
+    try {
+      const list = await fetchOpenF1Sessions(year);
+      const sorted = [...list].sort((a, b) => b.session_key - a.session_key);
+      setSessions(sorted);
+      if (sorted[0]) {
+        setSessionKey(sorted[0].session_key);
+      }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to browse OpenF1 sessions for that year.');
+    } finally {
+      setIsLoadingSessions(false);
+    }
+  };
 
   const handleFetchComparison = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +91,60 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
             Load live telemetry directly from the OpenF1 API for modern grand prix sessions (2023–2026).
             Fastest valid laps are automatically extracted and resampled onto a uniform 200-sample grid.
           </p>
+
+          {/* Session Browser by Season Year */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs rounded border border-white/5 bg-white/[0.02] p-3">
+            <div>
+              <label htmlFor="openf1-year-select" className="block text-[10px] text-[#8494AB] uppercase mb-1">
+                SEASON YEAR
+              </label>
+              <div className="flex gap-2">
+                <select
+                  id="openf1-year-select"
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="flex-1 rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8]"
+                >
+                  {OPENF1_YEARS.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={isLoadingSessions}
+                  onClick={() => handleFetchSessionsForYear(selectedYear)}
+                  className="whitespace-nowrap rounded border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-white/10 disabled:opacity-50"
+                >
+                  {isLoadingSessions ? 'LOADING...' : 'BROWSE'}
+                </button>
+              </div>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="openf1-session-picker" className="block text-[10px] text-[#8494AB] uppercase mb-1">
+                DISCOVERED SESSIONS ({sessions.length})
+              </label>
+              <select
+                id="openf1-session-picker"
+                value={sessions.length > 0 ? sessionKey : ''}
+                disabled={sessions.length === 0}
+                onChange={(e) => setSessionKey(Number(e.target.value) || sessionKey)}
+                className="w-full rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8] disabled:opacity-50"
+              >
+                {sessions.length === 0 ? (
+                  <option value="">Click BROWSE to list Grand Prix sessions or enter key below</option>
+                ) : (
+                  sessions.map((s) => (
+                    <option key={s.session_key} value={s.session_key}>
+                      {s.year} {s.country_name || s.circuit_short_name || ''} — {s.session_name} (#{s.session_key})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
             <div>

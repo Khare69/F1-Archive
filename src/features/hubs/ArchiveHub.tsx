@@ -57,9 +57,9 @@ export const ArchiveHub: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-col min-h-full w-full">
+    <div className="flex flex-col min-h-full w-full min-w-0">
       <ArchiveSubNav />
-      <div className="flex-1 w-full">
+      <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 min-w-0">
         <Outlet />
       </div>
     </div>

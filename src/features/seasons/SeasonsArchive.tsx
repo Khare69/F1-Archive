@@ -167,14 +167,14 @@ export const SeasonsArchive: React.FC = () => {
   );
 
   return (
-    <div className="seasons-archive-page archive-layout max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div className="seasons-archive-page w-full min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start w-full">
         {/* Left Sidebar / Timing Tower */}
-        <aside className="lg:col-span-4 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Seasons list">
-          <div className="flex items-center justify-between text-xs font-telemetry border-b border-slate-800/80 pb-3">
-            <span className="text-cyan-400 font-bold">// SELECT CAMPAIGN</span>
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">{visibleSeasons.length} SEASONS</span>
+        <aside className="w-full min-w-0 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Seasons list">
+          <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-slate-800/80 pb-3">
+            <span className="text-cyan-400 font-bold whitespace-nowrap">// SELECT CAMPAIGN</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-slate-400 whitespace-nowrap">{visibleSeasons.length} SEASONS</span>
               <CopyShareLinkButton />
             </div>
           </div>
@@ -194,7 +194,7 @@ export const SeasonsArchive: React.FC = () => {
         </aside>
 
         {/* Main Content Area */}
-        <main className="lg:col-span-8 space-y-6">
+        <main className="w-full min-w-0 space-y-6">
           {/* Interactive Championship Timeline */}
           <section className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 space-y-3">
             <div className="flex justify-between items-center text-xs font-telemetry text-slate-400 border-b border-slate-800/80 pb-2">
@@ -204,10 +204,10 @@ export const SeasonsArchive: React.FC = () => {
 
             {/* Decade Jump Selector */}
             <div className="flex items-center gap-1.5 flex-wrap font-telemetry text-xs">
-              <span className="text-slate-500 mr-1">// JUMP ERA:</span>
+              <span className="text-slate-500 mr-1 whitespace-nowrap">// JUMP ERA:</span>
               <button
                 type="button"
-                className={`px-2 py-1 rounded border transition-colors ${
+                className={`px-2 py-1 rounded border whitespace-nowrap transition-colors ${
                   era === 'all'
                     ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300 font-bold'
                     : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'
@@ -220,7 +220,7 @@ export const SeasonsArchive: React.FC = () => {
                 <button
                   key={d.label}
                   type="button"
-                  className={`px-2 py-1 rounded border transition-colors ${
+                  className={`px-2 py-1 rounded border whitespace-nowrap transition-colors ${
                     (era !== 'all' ? era.toLowerCase() === d.label.toLowerCase() : currentDecade === d.label)
                       ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300 font-bold'
                       : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'

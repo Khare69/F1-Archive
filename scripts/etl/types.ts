@@ -157,10 +157,20 @@ export interface GeoJSONCollection {
   features: GeoFeature[];
 }
 
+export interface RawSeasonEntrantDriver {
+  year: number;
+  entrantId?: string;
+  constructorId: string;
+  driverId: string;
+  rounds?: number[];
+  testDriver?: boolean;
+}
+
 export interface TeamConfig {
   name: string;
   color: string;
   carName: string;
+  carName2026?: string;
   base: string;
   principal: string;
   powerUnit: string;
@@ -173,5 +183,6 @@ export interface TeamConfig {
     powerUnit: string;
     weight: string;
     activeAero: boolean;
+    carName?: string;
   };
 }

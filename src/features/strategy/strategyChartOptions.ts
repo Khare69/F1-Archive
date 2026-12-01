@@ -21,10 +21,14 @@ export function buildStintPaceOptions(result: StrategySimulationResult): ECOptio
     };
   }
 
-  const maxLaps = Math.max(...result.strategies.map((s) => s.lapByLapPaceSec.length), 1);
+  const allStrategies = result.customStrategy
+    ? [...result.strategies, result.customStrategy]
+    : result.strategies;
+  const maxLaps = Math.max(...allStrategies.map((s) => s.lapByLapPaceSec.length), 1);
   const lapCategories = Array.from({ length: maxLaps }, (_, i) => `L${i + 1}`);
 
-  const series = result.strategies.map((strat) => {
+  const series = allStrategies.map((strat) => {
+    const isCustom = strat.id === 'custom-user-strategy';
     return {
       name: strat.name,
       type: 'line' as const,
@@ -33,7 +37,8 @@ export function buildStintPaceOptions(result: StrategySimulationResult): ECOptio
       showSymbol: false,
       lineStyle: {
         color: strat.color,
-        width: 2.2,
+        width: isCustom ? 2.8 : 2.2,
+        type: isCustom ? ('dashed' as const) : ('solid' as const),
       },
       itemStyle: {
         color: strat.color,

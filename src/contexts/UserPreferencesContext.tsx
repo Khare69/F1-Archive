@@ -26,3 +26,8 @@ export function usePreferencesContext(): PreferencesContextValue {
   }
   return ctx;
 }
+
+export function useOptionalReducedMotion(): boolean {
+  const ctx = useContext(PreferencesContext);
+  return ctx?.hasReducedMotion ?? false;
+}

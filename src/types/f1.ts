@@ -6,10 +6,18 @@ export interface TeamSpecs {
   topSpeed: string;
 }
 
+export interface Team2026Specs {
+  powerUnit: string;
+  weight: string;
+  activeAero: boolean;
+  carName?: string;
+}
+
 export interface Team {
   id: string;
   name: string;
   carName: string;
+  carName2026?: string | null;
   color: string;
   base: string;
   principal: string;
@@ -22,6 +30,7 @@ export interface Team {
   isLegendary?: boolean;
   isActive2026?: boolean;
   specs: TeamSpecs;
+  specs2026?: Team2026Specs | null;
 }
 
 export interface RaceFinish {

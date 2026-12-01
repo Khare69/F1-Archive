@@ -9,6 +9,7 @@ export interface UPlotWrapperProps {
   className?: string;
   ariaLabel?: string;
   syncKey?: string;
+  redrawTrigger?: number | string;
   onCursorIndexChange?: (idx: number | null) => void;
 }
 
@@ -28,10 +29,13 @@ export const UPlotWrapper: React.FC<UPlotWrapperProps> = ({
   heightPx = 160,
   className = '',
   ariaLabel = 'High frequency telemetry trace',
+  redrawTrigger,
   onCursorIndexChange,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const uplotRef = useRef<uPlot | null>(null);
+  const cursorCallbackRef = useRef(onCursorIndexChange);
+  cursorCallbackRef.current = onCursorIndexChange;
   const [canRenderCanvas] = useState<boolean>(() => isCanvas2dSupported());
 
   useEffect(() => {
@@ -44,17 +48,14 @@ export const UPlotWrapper: React.FC<UPlotWrapperProps> = ({
       height: heightPx,
     };
 
-    let plot: uPlot | null = null;
     try {
-      plot = new uPlot(resolvedOpts, data, containerRef.current);
+      const plot = new uPlot(resolvedOpts, data, containerRef.current);
       uplotRef.current = plot;
 
-      if (onCursorIndexChange) {
-        plot.hooks.setCursor = plot.hooks.setCursor || [];
-        plot.hooks.setCursor.push((u) => {
-          onCursorIndexChange(u.cursor.idx ?? null);
-        });
-      }
+      plot.hooks.setCursor = plot.hooks.setCursor || [];
+      plot.hooks.setCursor.push((u) => {
+        cursorCallbackRef.current?.(u.cursor.idx ?? null);
+      });
     } catch (err) {
       console.warn('[UPlotWrapper] Failed to initialize uPlot, using fallback:', err);
     }
@@ -91,6 +92,16 @@ export const UPlotWrapper: React.FC<UPlotWrapperProps> = ({
       }
     }
   }, [data, canRenderCanvas]);
+
+  useEffect(() => {
+    if (uplotRef.current && canRenderCanvas && redrawTrigger !== undefined) {
+      try {
+        uplotRef.current.redraw(false);
+      } catch (err) {
+        console.warn('[UPlotWrapper] redraw error:', err);
+      }
+    }
+  }, [redrawTrigger, canRenderCanvas]);
 
   // JSDOM / headless fallback when Canvas 2D is unavailable
   if (!canRenderCanvas) {

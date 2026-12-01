@@ -1,7 +1,7 @@
 import uPlot from 'uplot';
 import { getCuratedCorners } from '../../data/circuitCorners';
 import { F1_CHART_THEME } from '../../components/charts/f1ChartTheme';
-import type { TelemetryShowdown, TelemetrySample } from '../../types/telemetry';
+import type { TelemetryShowdown } from '../../types/telemetry';
 import type { ValidatedTelemetryPack } from './telemetryPackSchema';
 
 export type AnyTelemetryPack = TelemetryShowdown | ValidatedTelemetryPack;
@@ -113,17 +113,57 @@ const COMMON_CURSOR_OPTS: uPlot.Cursor = {
   },
 };
 
+export const KMH_TO_MPH = 0.621371;
+
+export interface SpeedChartCustomization {
+  speedUnit?: 'kmh' | 'mph';
+  showCorners?: boolean;
+  colorA?: string;
+  colorB?: string;
+}
+
+export interface ChannelColorCustomization {
+  colorA?: string;
+  colorB?: string;
+}
+
+export function convertSpeedValue(speedKmh: number, unit: 'kmh' | 'mph'): number {
+  return unit === 'mph' ? Number((speedKmh * KMH_TO_MPH).toFixed(1)) : speedKmh;
+}
+
+function drawScrubMarker(u: uPlot, getActiveScrubProgress?: () => number | null): void {
+  if (!getActiveScrubProgress) return;
+  const scrubP = getActiveScrubProgress();
+  if (scrubP == null || scrubP < 0 || scrubP > 1) return;
+
+  const xPos = Math.round(u.valToPos(scrubP, 'x', true));
+  const ctx = u.ctx;
+  ctx.save();
+  ctx.strokeStyle = F1_CHART_THEME.crimson;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(xPos, u.bbox.top);
+  ctx.lineTo(xPos, u.bbox.top + u.bbox.height);
+  ctx.stroke();
+  ctx.restore();
+}
+
 /**
- * 1. Speed Chart Options (km/h) with Curated Corner Apex Vertical Markers
+ * 1. Speed Chart Options (km/h or mph) with Optional Curated Corner Apex Vertical Markers
  */
 export function buildSpeedChartOptions(
   pack: AnyTelemetryPack,
-  getActiveScrubProgress?: () => number | null
+  getActiveScrubProgress?: () => number | null,
+  custom?: SpeedChartCustomization
 ): uPlot.Options {
-  const corners = getCuratedCorners(pack.circuitId);
+  const showCorners = custom?.showCorners ?? true;
+  const speedUnit = custom?.speedUnit ?? 'kmh';
+  const colorA = custom?.colorA || pack.driverA.teamColor;
+  const colorB = custom?.colorB || pack.driverB.teamColor || '#FFFFFF';
+  const corners = showCorners ? getCuratedCorners(pack.circuitId) : [];
 
   return {
-    title: 'SPEED (KM/H)',
+    title: speedUnit === 'mph' ? 'SPEED (MPH)' : 'SPEED (KM/H)',
     width: 600,
     height: 160,
     cursor: COMMON_CURSOR_OPTS,
@@ -146,12 +186,12 @@ export function buildSpeedChartOptions(
       {},
       {
         label: pack.driverA.driverCode,
-        stroke: pack.driverA.teamColor,
+        stroke: colorA,
         width: 2,
       },
       {
         label: pack.driverB.driverCode,
-        stroke: pack.driverB.teamColor || '#FFFFFF',
+        stroke: colorB,
         width: 2,
       },
     ],
@@ -180,21 +220,7 @@ export function buildSpeedChartOptions(
             ctx.restore();
           }
 
-          // Active playback / scrub progress marker
-          if (getActiveScrubProgress) {
-            const scrubP = getActiveScrubProgress();
-            if (scrubP != null && scrubP >= 0 && scrubP <= 1) {
-              const xPos = Math.round(u.valToPos(scrubP, 'x', true));
-              ctx.save();
-              ctx.strokeStyle = F1_CHART_THEME.crimson;
-              ctx.lineWidth = 1.5;
-              ctx.beginPath();
-              ctx.moveTo(xPos, u.bbox.top);
-              ctx.lineTo(xPos, u.bbox.top + u.bbox.height);
-              ctx.stroke();
-              ctx.restore();
-            }
-          }
+          drawScrubMarker(u, getActiveScrubProgress);
         },
       ],
     },
@@ -204,7 +230,10 @@ export function buildSpeedChartOptions(
 /**
  * 2. Time Delta Chart Options (s) with dashed 0.000s baseline
  */
-export function buildDeltaChartOptions(pack: AnyTelemetryPack): uPlot.Options {
+export function buildDeltaChartOptions(
+  pack: AnyTelemetryPack,
+  getActiveScrubProgress?: () => number | null
+): uPlot.Options {
   return {
     title: `DELTA SEC (${pack.driverA.driverCode} vs ${pack.driverB.driverCode})`,
     width: 600,
@@ -251,6 +280,7 @@ export function buildDeltaChartOptions(pack: AnyTelemetryPack): uPlot.Options {
             ctx.stroke();
             ctx.restore();
           }
+          drawScrubMarker(u, getActiveScrubProgress);
         },
       ],
     },
@@ -260,7 +290,10 @@ export function buildDeltaChartOptions(pack: AnyTelemetryPack): uPlot.Options {
 /**
  * 3. Throttle & Brake Chart Options (%)
  */
-export function buildPedalChartOptions(pack: AnyTelemetryPack): uPlot.Options {
+export function buildPedalChartOptions(
+  pack: AnyTelemetryPack,
+  getActiveScrubProgress?: () => number | null
+): uPlot.Options {
   return {
     title: 'THROTTLE & BRAKE (%)',
     width: 600,
@@ -305,14 +338,27 @@ export function buildPedalChartOptions(pack: AnyTelemetryPack): uPlot.Options {
         width: 1.2,
       },
     ],
+    hooks: {
+      draw: [
+        (u) => {
+          drawScrubMarker(u, getActiveScrubProgress);
+        },
+      ],
+    },
   };
 }
 
 /**
  * 4. Gear Chart Options (1-8) with Stepped Path
  */
-export function buildGearChartOptions(pack: AnyTelemetryPack): uPlot.Options {
+export function buildGearChartOptions(
+  pack: AnyTelemetryPack,
+  getActiveScrubProgress?: () => number | null,
+  custom?: ChannelColorCustomization
+): uPlot.Options {
   const steppedPath = uPlot.paths?.stepped ? uPlot.paths.stepped({ align: 1 }) : undefined;
+  const colorA = custom?.colorA || pack.driverA.teamColor;
+  const colorB = custom?.colorB || pack.driverB.teamColor || '#FFFFFF';
 
   return {
     title: 'GEAR',
@@ -338,16 +384,23 @@ export function buildGearChartOptions(pack: AnyTelemetryPack): uPlot.Options {
       {},
       {
         label: `GEAR ${pack.driverA.driverCode}`,
-        stroke: pack.driverA.teamColor,
+        stroke: colorA,
         paths: steppedPath,
         width: 1.8,
       },
       {
         label: `GEAR ${pack.driverB.driverCode}`,
-        stroke: pack.driverB.teamColor || '#FFFFFF',
+        stroke: colorB,
         paths: steppedPath,
         width: 1.8,
       },
     ],
+    hooks: {
+      draw: [
+        (u) => {
+          drawScrubMarker(u, getActiveScrubProgress);
+        },
+      ],
+    },
   };
 }

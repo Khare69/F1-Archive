@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TeamsArchive } from '../TeamsArchive';
@@ -23,7 +23,9 @@ const renderWithRouter = (ui: React.ReactElement, initialEntries = ['/teams/ferr
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={initialEntries}>
         <NuqsTestingAdapter searchParams={search} hasMemory>
-          {ui}
+          <Routes>
+            <Route path="/teams/:teamId?" element={ui} />
+          </Routes>
         </NuqsTestingAdapter>
       </MemoryRouter>
     </QueryClientProvider>
@@ -49,10 +51,13 @@ describe('TeamsArchive Component', () => {
     expect(historicBtn.className).toContain('active');
   });
 
-  it('displays team specs and overview for selected constructor', () => {
+  it('displays 2026 Regulation Spec and specs2026 for active 2026 Ferrari without SF-24', () => {
     renderWithRouter(<TeamsArchive />);
 
     expect(screen.getByText(/TECHNICAL SPECIFICATIONS/i)).toBeInTheDocument();
     expect(screen.getByText(/WORLD CHAMPIONSHIPS/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/2026 Regulation Spec/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/768 kg/i)).toBeInTheDocument();
+    expect(screen.queryByText(/SF-24/i)).not.toBeInTheDocument();
   });
 });

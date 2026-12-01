@@ -7,7 +7,11 @@ import {
   buildDeltaChartOptions,
   buildPedalChartOptions,
   buildGearChartOptions,
+  convertSpeedValue,
 } from '../uplotTelemetryConfig';
+import { serializeResultsToCsv, triggerBlobDownload } from '../../historian/utils/exportResults';
+import type { QueryResultColumn } from '../../historian/types';
+import type { SpeedUnit, TelemetryChannelVisibility } from './TelemetryCustomizerBar';
 
 export interface TelemetryTraceChartProps {
   showdown: TelemetryShowdown;
@@ -15,7 +19,19 @@ export interface TelemetryTraceChartProps {
   duration: number;
   onSeek: (time: number) => void;
   onScrubProgress?: (distNorm: number | null) => void;
+  speedUnit?: SpeedUnit;
+  visibleChannels?: TelemetryChannelVisibility;
+  showCorners?: boolean;
+  colorA?: string;
+  colorB?: string;
 }
+
+const DEFAULT_CHANNELS: TelemetryChannelVisibility = {
+  speed: true,
+  delta: true,
+  pedals: true,
+  gear: true,
+};
 
 export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
   showdown,
@@ -23,35 +39,74 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
   duration,
   onSeek,
   onScrubProgress,
+  speedUnit = 'kmh',
+  visibleChannels = DEFAULT_CHANNELS,
+  showCorners = true,
+  colorA,
+  colorB,
 }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [hoveredSector, setHoveredSector] = useState<MiniSector | null>(null);
   const rafIdRef = useRef<number | null>(null);
 
+  const accentA = colorA || showdown.driverA.teamColor;
+  const accentB = colorB || showdown.driverB.teamColor;
+  const unitLabel = speedUnit === 'mph' ? 'MPH' : 'KM/H';
+
   const aligned = useMemo(() => {
     return buildAlignedTelemetryData(showdown);
   }, [showdown]);
 
-  // Current progress fraction from playback currentTime
+  // Ref holds live playback fraction so uPlot options remain referentially stable (no 12.5 Hz destroy/rebuild)
   const currentFraction = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
+  const currentFractionRef = useRef<number>(currentFraction);
+  currentFractionRef.current = currentFraction;
+  const getProgressRef = useCallback(() => currentFractionRef.current, []);
 
-  // Chart options memoized per showdown
   const speedOpts = useMemo(
-    () => buildSpeedChartOptions(showdown, () => currentFraction),
-    [showdown, currentFraction]
+    () =>
+      buildSpeedChartOptions(showdown, getProgressRef, {
+        speedUnit,
+        showCorners,
+        colorA: accentA,
+        colorB: accentB,
+      }),
+    [showdown, getProgressRef, speedUnit, showCorners, accentA, accentB]
   );
-  const deltaOpts = useMemo(() => buildDeltaChartOptions(showdown), [showdown]);
-  const pedalOpts = useMemo(() => buildPedalChartOptions(showdown), [showdown]);
-  const gearOpts = useMemo(() => buildGearChartOptions(showdown), [showdown]);
+  const deltaOpts = useMemo(
+    () => buildDeltaChartOptions(showdown, getProgressRef),
+    [showdown, getProgressRef]
+  );
+  const pedalOpts = useMemo(
+    () => buildPedalChartOptions(showdown, getProgressRef),
+    [showdown, getProgressRef]
+  );
+  const gearOpts = useMemo(
+    () =>
+      buildGearChartOptions(showdown, getProgressRef, {
+        colorA: accentA,
+        colorB: accentB,
+      }),
+    [showdown, getProgressRef, accentA, accentB]
+  );
 
-  // Columnar data slices for the 4 charts
+  // Columnar data slices for the 4 channels
+  const convertedSpeedA = useMemo(
+    () => (speedUnit === 'mph' ? aligned.speedA.map((s) => convertSpeedValue(s, 'mph')) : aligned.speedA),
+    [aligned.speedA, speedUnit]
+  );
+  const convertedSpeedB = useMemo(
+    () => (speedUnit === 'mph' ? aligned.speedB.map((s) => convertSpeedValue(s, 'mph')) : aligned.speedB),
+    [aligned.speedB, speedUnit]
+  );
+
   const speedData = useMemo<uPlot.AlignedData>(
-    () => [aligned.distNorm, aligned.speedA, aligned.speedB],
-    [aligned]
+    () => [aligned.distNorm, convertedSpeedA, convertedSpeedB],
+    [aligned.distNorm, convertedSpeedA, convertedSpeedB]
   );
   const deltaData = useMemo<uPlot.AlignedData>(
     () => [aligned.distNorm, aligned.deltaSec],
-    [aligned]
+    [aligned.distNorm, aligned.deltaSec]
   );
   const pedalData = useMemo<uPlot.AlignedData>(
     () => [
@@ -65,7 +120,7 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
   );
   const gearData = useMemo<uPlot.AlignedData>(
     () => [aligned.distNorm, aligned.gearA, aligned.gearB],
-    [aligned]
+    [aligned.distNorm, aligned.gearA, aligned.gearB]
   );
 
   // Throttled cursor index handler to sync scrubbing with 3D ghost view
@@ -92,12 +147,70 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
     };
   }, []);
 
+  const handleExportCsv = useCallback(() => {
+    const codeA = showdown.driverA.driverCode;
+    const codeB = showdown.driverB.driverCode;
+    const columns: QueryResultColumn[] = [
+      { key: 'dist_pct', label: 'DISTANCE_PCT', type: 'number' },
+      { key: 'speed_a', label: `SPEED_${codeA}_${unitLabel}`, type: 'number' },
+      { key: 'speed_b', label: `SPEED_${codeB}_${unitLabel}`, type: 'number' },
+      { key: 'delta_sec', label: 'DELTA_SEC', type: 'number' },
+      { key: 'throttle_a', label: `THROTTLE_${codeA}_PCT`, type: 'number' },
+      { key: 'brake_a', label: `BRAKE_${codeA}_PCT`, type: 'number' },
+      { key: 'throttle_b', label: `THROTTLE_${codeB}_PCT`, type: 'number' },
+      { key: 'brake_b', label: `BRAKE_${codeB}_PCT`, type: 'number' },
+      { key: 'gear_a', label: `GEAR_${codeA}`, type: 'number' },
+      { key: 'gear_b', label: `GEAR_${codeB}`, type: 'number' },
+    ];
+    const rows = aligned.distNorm.map((d, i) => ({
+      dist_pct: Number((d * 100).toFixed(2)),
+      speed_a: convertedSpeedA[i],
+      speed_b: convertedSpeedB[i],
+      delta_sec: aligned.deltaSec[i],
+      throttle_a: aligned.throttleA[i],
+      brake_a: aligned.brakeA[i],
+      throttle_b: aligned.throttleB[i],
+      brake_b: aligned.brakeB[i],
+      gear_a: aligned.gearA[i],
+      gear_b: aligned.gearB[i],
+    }));
+    const csv = serializeResultsToCsv(columns, rows);
+    triggerBlobDownload(csv, `${showdown.slug}_telemetry.csv`, 'text/csv;charset=utf-8;');
+  }, [aligned, convertedSpeedA, convertedSpeedB, showdown, unitLabel]);
+
+  const handleExportJson = useCallback(() => {
+    const payload = {
+      slug: showdown.slug,
+      title: showdown.title,
+      circuit: showdown.circuitName,
+      speedUnit,
+      driverA: showdown.driverA.driverCode,
+      driverB: showdown.driverB.driverCode,
+      samples: aligned.distNorm.map((d, i) => ({
+        distanceFraction: d,
+        speedA: convertedSpeedA[i],
+        speedB: convertedSpeedB[i],
+        deltaSec: aligned.deltaSec[i],
+        throttleA: aligned.throttleA[i],
+        brakeA: aligned.brakeA[i],
+        throttleB: aligned.throttleB[i],
+        brakeB: aligned.brakeB[i],
+        gearA: aligned.gearA[i],
+        gearB: aligned.gearB[i],
+      })),
+    };
+    triggerBlobDownload(
+      JSON.stringify(payload, null, 2),
+      `${showdown.slug}_telemetry.json`,
+      'application/json;charset=utf-8;'
+    );
+  }, [aligned, convertedSpeedA, convertedSpeedB, showdown, speedUnit]);
+
   // Determine active sample for the top telemetry readout strip
   const activeIdx = useMemo(() => {
     if (hoveredIndex != null && hoveredIndex >= 0 && hoveredIndex < aligned.distNorm.length) {
       return hoveredIndex;
     }
-    // Fallback: binary search or closest sample to currentTime fraction
     let closestIdx = 0;
     let minDiff = Infinity;
     for (let i = 0; i < aligned.distNorm.length; i++) {
@@ -112,14 +225,19 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
 
   const activeSample = {
     distPct: ((aligned.distNorm[activeIdx] ?? 0) * 100).toFixed(1),
-    speedA: aligned.speedA[activeIdx] ?? 0,
-    speedB: aligned.speedB[activeIdx] ?? 0,
+    speedA: Math.round(convertedSpeedA[activeIdx] ?? 0),
+    speedB: Math.round(convertedSpeedB[activeIdx] ?? 0),
     delta: aligned.deltaSec[activeIdx] ?? 0,
     throttleA: aligned.throttleA[activeIdx] ?? 0,
     brakeA: aligned.brakeA[activeIdx] ?? 0,
     gearA: aligned.gearA[activeIdx] ?? 0,
     gearB: aligned.gearB[activeIdx] ?? 0,
   };
+
+  const displayTopSpeedA = Math.round(convertSpeedValue(showdown.driverA.topSpeed, speedUnit));
+  const displayTopSpeedB = Math.round(convertSpeedValue(showdown.driverB.topSpeed, speedUnit));
+  const anyChannelVisible =
+    visibleChannels.speed || visibleChannels.delta || visibleChannels.pedals || visibleChannels.gear;
 
   return (
     <div className="flex flex-col w-full rounded border border-white/10 bg-[#11151E] p-4 text-white">
@@ -134,20 +252,17 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
           </h3>
         </div>
 
-        {/* Driver Comparison Badges */}
-        <div className="flex items-center gap-3 font-mono text-xs">
+        {/* Driver Comparison Badges + Lap Export */}
+        <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
           <div
             className="flex items-center gap-2 rounded border px-2.5 py-1 bg-white/[0.02]"
-            style={{ borderColor: showdown.driverA.teamColor }}
+            style={{ borderColor: accentA }}
           >
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: showdown.driverA.teamColor }}
-            />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: accentA }} />
             <span className="font-bold text-white">{showdown.driverA.driverName}</span>
             <span className="text-neutral-400">{showdown.driverA.lapTime}</span>
             <span className="text-[10px] text-neutral-500">
-              {showdown.driverA.topSpeed} KM/H
+              {displayTopSpeedA} {unitLabel}
             </span>
           </div>
 
@@ -155,18 +270,30 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
 
           <div
             className="flex items-center gap-2 rounded border px-2.5 py-1 bg-white/[0.02]"
-            style={{ borderColor: showdown.driverB.teamColor }}
+            style={{ borderColor: accentB }}
           >
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: showdown.driverB.teamColor }}
-            />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: accentB }} />
             <span className="font-bold text-white">{showdown.driverB.driverName}</span>
             <span className="text-neutral-400">{showdown.driverB.lapTime}</span>
             <span className="text-[10px] text-neutral-500">
-              {showdown.driverB.topSpeed} KM/H
+              {displayTopSpeedB} {unitLabel}
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="rounded border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+          >
+            Export Lap CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="rounded border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+          >
+            Export Lap JSON
+          </button>
         </div>
       </div>
 
@@ -180,22 +307,16 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
           <span className="block text-[10px] text-[#8494AB]">
             SPD ({showdown.driverA.driverCode})
           </span>
-          <span
-            className="font-bold"
-            style={{ color: showdown.driverA.teamColor }}
-          >
-            {activeSample.speedA} KM/H
+          <span className="font-bold" style={{ color: accentA }}>
+            {activeSample.speedA} {unitLabel}
           </span>
         </div>
         <div>
           <span className="block text-[10px] text-[#8494AB]">
             SPD ({showdown.driverB.driverCode})
           </span>
-          <span
-            className="font-bold"
-            style={{ color: showdown.driverB.teamColor }}
-          >
-            {activeSample.speedB} KM/H
+          <span className="font-bold" style={{ color: accentB }}>
+            {activeSample.speedB} {unitLabel}
           </span>
         </div>
         <div>
@@ -224,11 +345,11 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
         </div>
       </div>
 
-      {/* 25 Mini-Sector Strip (if available) */}
+      {/* 25 Mini-Sector Strip (clickable to jump to sector start) */}
       {showdown.miniSectors25 && showdown.miniSectors25.length > 0 && (
         <div className="mb-3 flex flex-col gap-1">
           <div className="flex items-center justify-between text-[10px] font-mono text-[#8494AB]">
-            <span>25 MINI-SECTORS (DELTA DOMINANCE)</span>
+            <span>25 MINI-SECTORS (DELTA DOMINANCE • CLICK TO SEEK)</span>
             {hoveredSector && (
               <span className="text-white">
                 Sector {hoveredSector.index + 1}: Faster Driver {hoveredSector.fasterDriver} (
@@ -240,15 +361,18 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
             {showdown.miniSectors25.map((ms) => {
               const bg =
                 ms.fasterDriver === 'A'
-                  ? showdown.driverA.teamColor
+                  ? accentA
                   : ms.fasterDriver === 'B'
-                  ? showdown.driverB.teamColor
+                  ? accentB
                   : '#8494AB';
               return (
-                <div
+                <button
                   key={ms.index}
-                  className="h-full flex-1 transition-opacity hover:opacity-80"
+                  type="button"
+                  aria-label={`Jump to mini-sector ${ms.index + 1}`}
+                  className="h-full flex-1 border-0 p-0 cursor-pointer transition-opacity hover:opacity-80"
                   style={{ backgroundColor: bg }}
+                  onClick={() => onSeek(ms.startDistanceFraction * duration)}
                   onMouseEnter={() => setHoveredSector(ms)}
                   onMouseLeave={() => setHoveredSector(null)}
                 />
@@ -259,43 +383,57 @@ export const TelemetryTraceChart: React.FC<TelemetryTraceChartProps> = ({
       )}
 
       {/* Stacked Synchronized uPlot Channels */}
-      <div className="flex flex-col gap-2 w-full">
-        {/* Channel 1: Speed */}
-        <UPlotWrapper
-          options={speedOpts}
-          data={speedData}
-          heightPx={150}
-          ariaLabel={`${showdown.title} Speed Telemetry Trace`}
-          onCursorIndexChange={handleCursorIndexChange}
-        />
+      {!anyChannelVisible ? (
+        <div className="rounded border border-white/10 bg-[#090B10] p-6 text-center font-mono text-xs text-[#8494AB]">
+          All telemetry trace channels are currently hidden. Re-enable a channel in the Customizer above.
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2 w-full">
+          {visibleChannels.speed && (
+            <UPlotWrapper
+              options={speedOpts}
+              data={speedData}
+              heightPx={150}
+              redrawTrigger={currentFraction}
+              ariaLabel={`${showdown.title} Speed Telemetry Trace`}
+              onCursorIndexChange={handleCursorIndexChange}
+            />
+          )}
 
-        {/* Channel 2: Time Delta */}
-        <UPlotWrapper
-          options={deltaOpts}
-          data={deltaData}
-          heightPx={85}
-          ariaLabel="Lap Time Delta Telemetry"
-          onCursorIndexChange={handleCursorIndexChange}
-        />
+          {visibleChannels.delta && (
+            <UPlotWrapper
+              options={deltaOpts}
+              data={deltaData}
+              heightPx={85}
+              redrawTrigger={currentFraction}
+              ariaLabel="Lap Time Delta Telemetry"
+              onCursorIndexChange={handleCursorIndexChange}
+            />
+          )}
 
-        {/* Channel 3: Throttle & Brake */}
-        <UPlotWrapper
-          options={pedalOpts}
-          data={pedalData}
-          heightPx={95}
-          ariaLabel="Throttle and Brake Input Telemetry"
-          onCursorIndexChange={handleCursorIndexChange}
-        />
+          {visibleChannels.pedals && (
+            <UPlotWrapper
+              options={pedalOpts}
+              data={pedalData}
+              heightPx={95}
+              redrawTrigger={currentFraction}
+              ariaLabel="Throttle and Brake Input Telemetry"
+              onCursorIndexChange={handleCursorIndexChange}
+            />
+          )}
 
-        {/* Channel 4: Gear */}
-        <UPlotWrapper
-          options={gearOpts}
-          data={gearData}
-          heightPx={80}
-          ariaLabel="Gear Shift Telemetry"
-          onCursorIndexChange={handleCursorIndexChange}
-        />
-      </div>
+          {visibleChannels.gear && (
+            <UPlotWrapper
+              options={gearOpts}
+              data={gearData}
+              heightPx={80}
+              redrawTrigger={currentFraction}
+              ariaLabel="Gear Shift Telemetry"
+              onCursorIndexChange={handleCursorIndexChange}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 };

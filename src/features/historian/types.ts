@@ -22,6 +22,7 @@ export interface HistorianQueryResult {
   chartType: 'bar' | 'table' | 'line';
   suggestions?: string[];
   truncated?: boolean;
+  compareDrivers?: [string, string];
 }
 
 export interface HistorianPreset {
@@ -69,4 +70,5 @@ export interface ParsedNaturalQuery {
   category: string;
   chartType: 'bar' | 'table' | 'line';
   suggestions?: string[];
+  compareDrivers?: [string, string];
 }
