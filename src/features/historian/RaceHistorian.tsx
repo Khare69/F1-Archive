@@ -1,39 +1,55 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   HISTORIAN_PRESETS,
   executePreset,
   executeRawSql,
   executeNaturalLanguageQuery,
+  executeCompiledQuery,
+  type CompiledVisualQuery,
   type HistorianQueryResult
 } from './historianEngine';
-import { formatSqlWithBoundParamsForDisplay } from './nlParser';
+import { DEFAULT_ENTITY_INDEX, formatSqlWithBoundParamsForDisplay } from './nlParser';
+import { sqlClient } from './sqlClient';
 import { SqlEditorPane } from './components/SqlEditorPane';
+import { VisualQueryBuilder } from './components/VisualQueryBuilder';
+import { buildNarrativeSummary } from './utils/narrativeSummary';
 import {
   serializeResultsToCsv,
   serializeResultsToJson,
   triggerBlobDownload
 } from './utils/exportResults';
 import { usePageMeta } from '../../hooks/usePageMeta';
+import { useExperienceMode } from '../../contexts/ExperienceModeContext';
 import { exportPosterAsPng } from '../../utils/posterExport';
+import type { EntityIndex } from './types';
 
 const QUICK_RADIO_PROMPTS = [
   'Lewis Hamilton career stats',
   'Ferrari championship history',
   'Monza Temple of Speed masters',
-  '1988 Senna vs Prost simulation',
+  '1988 Senna vs Prost title battle',
   'Youngest world champions',
   'Top 10 all-time Grand Prix winners'
 ];
 
 export const RaceHistorian: React.FC = () => {
+  const { isDeveloper } = useExperienceMode();
   const [naturalInput, setNaturalInput] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [activeViewMode, setActiveViewMode] = useState<'chart' | 'table'>('table');
+  const [showSqlEditor, setShowSqlEditor] = useState<boolean>(isDeveloper);
+  const [entities, setEntities] = useState<EntityIndex>(DEFAULT_ENTITY_INDEX);
   const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
   const [isProbingBackend, setIsProbingBackend] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Sync default SQL pane visibility when switching into/out of Dev mode
+  useEffect(() => {
+    setShowSqlEditor(isDeveloper);
+  }, [isDeveloper]);
 
   // Initial state from preset #1
   const [editorSql, setEditorSql] = useState<string>(HISTORIAN_PRESETS[0].sql);
@@ -51,6 +67,24 @@ export const RaceHistorian: React.FC = () => {
   }));
 
   const latestRequestIdRef = useRef<number>(0);
+
+  // Populate live entity dropdowns from SQLite-WASM
+  useEffect(() => {
+    let active = true;
+    sqlClient
+      .getEntityIndex()
+      .then((idx) => {
+        if (active && idx.drivers.length > 0) {
+          setEntities(idx);
+        }
+      })
+      .catch(() => {
+        // Fallback remains DEFAULT_ENTITY_INDEX
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Tier 2 Backend Detection: strictly gated behind VITE_HISTORIAN_API_URL
   useEffect(() => {
@@ -91,6 +125,8 @@ export const RaceHistorian: React.FC = () => {
     return HISTORIAN_PRESETS.filter((p) => p.category === activeCategory);
   }, [activeCategory]);
 
+  const narrative = useMemo(() => buildNarrativeSummary(queryResult), [queryResult]);
+
   const runNaturalQuery = useCallback(async (queryText: string) => {
     if (!queryText.trim()) return;
     const reqId = ++latestRequestIdRef.current;
@@ -105,6 +141,29 @@ export const RaceHistorian: React.FC = () => {
           const displaySql = formatSqlWithBoundParamsForDisplay(res.sql, res.params || []);
           setEditorSql(displaySql);
         }
+      }
+    } catch (err: unknown) {
+      if (reqId === latestRequestIdRef.current) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setErrorMessage(msg);
+      }
+    } finally {
+      if (reqId === latestRequestIdRef.current) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
+
+  const handleRunVisualQuery = useCallback(async (compiled: CompiledVisualQuery) => {
+    const reqId = ++latestRequestIdRef.current;
+    setIsLoading(true);
+    setErrorMessage(null);
+    setEditorSql(formatSqlWithBoundParamsForDisplay(compiled.sql, compiled.params));
+
+    try {
+      const res = await executeCompiledQuery(compiled);
+      if (reqId === latestRequestIdRef.current) {
+        setQueryResult(res);
       }
     } catch (err: unknown) {
       if (reqId === latestRequestIdRef.current) {
@@ -227,22 +286,26 @@ export const RaceHistorian: React.FC = () => {
   };
 
   usePageMeta({
-    title: 'Explainable AI Race Historian & SQL Lab — F1 Archive',
+    title: 'F1 Archive Historian — Ask Any Question (1950–2026)',
     description:
-      'Query 77 seasons of Formula 1 history with natural language and SQL. Inspect verified queries, explore statistics, and export high-DPI telemetry posters.',
+      'Ask questions about 77 seasons of Formula 1 history in plain English or via guided filters. Inspect verified stats, charts, and optional SQL.',
     canonicalPath: '/historian'
   });
 
   return (
-    <div className="historian-page-root flex flex-col gap-6 p-4 sm:p-6 max-w-[1400px] mx-auto w-full text-white">
+    <div className="historian-page-root flex flex-col gap-6 p-4 sm:p-6 max-w-[1440px] mx-auto w-full min-w-0 text-white">
       {/* Page Header */}
       <header className="historian-header flex flex-col gap-5 p-6 bg-[#11151E] border border-white/10 rounded-lg relative shadow-xl">
         <div className="historian-title-row flex justify-between items-start flex-wrap gap-4">
           <div className="historian-title-box flex flex-col gap-1">
-            <span className="historian-badge font-mono text-xs text-[#00D2FF] tracking-wider font-bold">// EXPLAINABLE AI RACE ENGINEER</span>
-            <h1 className="historian-title font-black text-2xl sm:text-3xl tracking-tight text-white m-0">RACE HISTORIAN &amp; SQL LAB</h1>
-            <p className="historian-subtitle font-mono text-xs text-[#94A3B8] tracking-wider">
-              NATURAL LANGUAGE &amp; SQL QUERY SYNTHESIZER OVER F1DB HISTORICAL REGISTRY (1950–2026)
+            <span className="historian-badge font-mono text-xs text-[#00D2FF] tracking-wider font-bold">
+              // EXPLAINABLE FORMULA 1 RESEARCHER
+            </span>
+            <h1 className="historian-title font-black text-2xl sm:text-3xl tracking-tight text-white m-0">
+              F1 ARCHIVE HISTORIAN
+            </h1>
+            <p className="historian-subtitle text-sm text-[#94A3B8]">
+              Ask any question about 77 years of Formula 1 (1950–2026) — in plain English or via guided filters.
             </p>
           </div>
 
@@ -263,14 +326,14 @@ export const RaceHistorian: React.FC = () => {
           </div>
         </div>
 
-        {/* Natural Language & SQL Search Input */}
+        {/* Natural Language Search Input */}
         <form onSubmit={handleSearchSubmit} className="historian-search-form flex flex-col md:flex-row gap-3 w-full">
           <div className="historian-search-input-box flex items-center flex-1 bg-[#090B10] border border-white/10 px-3 py-2 rounded-[2px] transition-all focus-within:border-[#00D2FF] focus-within:ring-1 focus-within:ring-[#00D2FF]/40">
             <span className="search-icon mr-2 text-sm opacity-70">🔍</span>
             <input
               type="text"
               className="historian-text-input flex-1 bg-transparent border-none outline-none text-white font-mono text-sm placeholder:text-[#6e7681]"
-              placeholder="Ask any F1 question (e.g., 'Lewis Hamilton career stats', 'Ferrari titles', '1988 Senna vs Prost')..."
+              placeholder="Ask any F1 question (e.g., 'Who won Monaco in 2024?', 'Ferrari wins in the 2000s', 'Compare Hamilton and Verstappen')..."
               value={naturalInput}
               onChange={(e) => setNaturalInput(e.target.value)}
               aria-label="Natural language Formula 1 query"
@@ -289,17 +352,24 @@ export const RaceHistorian: React.FC = () => {
 
           <button
             type="submit"
-            className="query-submit-btn whitespace-nowrap px-5 py-2.5 bg-[#00D2FF] text-[#05070C] font-bold border-none cursor-pointer font-mono text-xs tracking-wider transition-all hover:bg-white hover:shadow-[0_0_12px_rgba(0,210,255,0.6)] rounded-[2px]"
+            className="query-submit-btn whitespace-nowrap px-5 py-2.5 bg-[#00D2FF] text-[#05070C] font-bold border-none cursor-pointer font-mono text-xs tracking-wider uppercase transition-all hover:bg-white hover:shadow-[0_0_12px_rgba(0,210,255,0.6)] rounded-[2px]"
             disabled={isLoading}
-            aria-label="Generate & Execute SQL"
+            aria-label="Ask Historian"
           >
-            <span>{isLoading ? 'PROCESSING...' : 'GENERATE & EXECUTE SQL'}</span>
+            <span>{isLoading ? 'RESEARCHING...' : 'Ask Historian'}</span>
           </button>
         </form>
 
+        {/* No-Code Guided Visual Question Builder */}
+        <VisualQueryBuilder
+          entities={entities}
+          onExecute={handleRunVisualQuery}
+          isLoading={isLoading}
+        />
+
         {/* Suggested Historical Prompts Bar */}
         <div className="quick-radio-bar flex items-center gap-2 flex-wrap text-xs font-mono">
-          <span className="radio-label text-[11px] font-mono text-[#8494AB]">SUGGESTED PROMPTS:</span>
+          <span className="radio-label text-[11px] font-mono text-[#8494AB]">POPULAR QUESTIONS:</span>
           {QUICK_RADIO_PROMPTS.map((prompt) => (
             <button
               key={prompt}
@@ -353,61 +423,77 @@ export const RaceHistorian: React.FC = () => {
         </div>
       </header>
 
-      {/* Main Dual-Pane Lab: SQL Inspector & Result Visualizer */}
-      <main className="historian-lab-grid grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        {/* Left Pane: Inspectable & Editable CodeMirror SQL Pane */}
-        <section
-          className="sql-inspector-card flex flex-col bg-[#11151E] border border-white/10 rounded-lg overflow-hidden shadow-xl"
-          aria-label="Generated SQL Inspector"
-        >
-          <div className="card-header-bar flex items-center justify-between p-3.5 bg-[#181E2A] border-b border-white/10 flex-wrap gap-2">
-            <div className="card-header-title flex items-center gap-2 font-mono text-xs font-bold text-white tracking-wider">
-              <span className="w-2 h-2 rounded-full bg-[#00D2FF] shadow-[0_0_8px_rgba(0,210,255,0.6)]"></span>
-              <span>LIVE SQL EDITOR // TRANSLATION LOGIC</span>
+      {/* Main Content Area: Full-Width Results by default in Learn/Pro, Dual-Pane in Dev or when SQL expanded */}
+      <main
+        className={`historian-lab-grid grid grid-cols-1 gap-6 items-start w-full min-w-0 ${
+          showSqlEditor ? 'lg:grid-cols-2' : ''
+        }`}
+      >
+        {/* Collapsible Live CodeMirror SQL Inspector */}
+        {showSqlEditor && (
+          <section
+            className="sql-inspector-card w-full min-w-0 flex flex-col bg-[#11151E] border border-white/10 rounded-lg overflow-hidden shadow-xl"
+            aria-label="Generated SQL Inspector"
+          >
+            <div className="card-header-bar flex items-center justify-between p-3.5 bg-[#181E2A] border-b border-white/10 flex-wrap gap-2">
+              <div className="card-header-title flex items-center gap-2 font-mono text-xs font-bold text-white tracking-wider">
+                <span className="w-2 h-2 rounded-full bg-[#00D2FF] shadow-[0_0_8px_rgba(0,210,255,0.6)]"></span>
+                <span>LIVE SQL EDITOR // TRANSLATION LOGIC</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSqlEditor(false)}
+                className="px-2 py-1 rounded text-[11px] font-mono text-[#8494AB] border border-white/10 hover:text-white hover:bg-white/5"
+              >
+                Hide SQL
+              </button>
             </div>
-          </div>
 
-          {/* CodeMirror 6 Live Editor */}
-          <SqlEditorPane
-            value={editorSql}
-            onChange={setEditorSql}
-            onRun={handleRunRawSql}
-            isRunning={isLoading}
-            executionTimeMs={queryResult.executionTimeMs}
-            rowCount={queryResult.rowCount}
-            errorMessage={errorMessage}
-            onExportCsv={queryResult.rows.length > 0 ? handleExportCsv : undefined}
-            onExportJson={queryResult.rows.length > 0 ? handleExportJson : undefined}
-          />
+            <SqlEditorPane
+              value={editorSql}
+              onChange={setEditorSql}
+              onRun={handleRunRawSql}
+              isRunning={isLoading}
+              executionTimeMs={queryResult.executionTimeMs}
+              rowCount={queryResult.rowCount}
+              errorMessage={errorMessage}
+              onExportCsv={queryResult.rows.length > 0 ? handleExportCsv : undefined}
+              onExportJson={queryResult.rows.length > 0 ? handleExportJson : undefined}
+            />
 
-          {/* Natural Language Explanation Box */}
-          <div className="query-explanation-box p-4 bg-white/[0.02] border-b border-white/5 flex flex-col gap-1.5">
-            <div className="explanation-title font-mono text-[11px] text-[#00D2FF] font-bold tracking-wider">// TRANSLATION &amp; ERA LOGIC</div>
-            <p className="explanation-text font-mono text-xs text-[#94A3B8] leading-relaxed m-0">{queryResult.explanation}</p>
-          </div>
+            <div className="query-explanation-box p-4 bg-white/[0.02] border-b border-white/5 flex flex-col gap-1.5">
+              <div className="explanation-title font-mono text-[11px] text-[#00D2FF] font-bold tracking-wider">
+                // TRANSLATION &amp; ERA LOGIC
+              </div>
+              <p className="explanation-text font-mono text-xs text-[#94A3B8] leading-relaxed m-0">
+                {queryResult.explanation}
+              </p>
+            </div>
 
-          {/* Execution Metrics Bar */}
-          <div className="query-metrics-bar flex items-center gap-2 px-4 py-2.5 bg-[#090B10] font-mono text-xs text-[#6e7681]">
-            <span>
-              ROWS: <strong className="text-white">{queryResult.rowCount}</strong>
-            </span>
-            <span>•</span>
-            <span>
-              LATENCY: <strong className="text-white">{queryResult.executionTimeMs} ms</strong>
-            </span>
-            <span>•</span>
-            <span>
-              SOURCE: <strong className="text-white">{queryResult.source.toUpperCase()}</strong>
-            </span>
-            {queryResult.truncated && (
-              <span className="truncated-badge ml-auto px-2 py-0.5 rounded-[2px] bg-amber-500/10 text-amber-300 border border-amber-500/30 font-mono text-[10px]">TRUNCATED AT 200 ROWS</span>
-            )}
-          </div>
-        </section>
+            <div className="query-metrics-bar flex items-center gap-2 px-4 py-2.5 bg-[#090B10] font-mono text-xs text-[#6e7681]">
+              <span>
+                ROWS: <strong className="text-white">{queryResult.rowCount}</strong>
+              </span>
+              <span>•</span>
+              <span>
+                LATENCY: <strong className="text-white">{queryResult.executionTimeMs} ms</strong>
+              </span>
+              <span>•</span>
+              <span>
+                SOURCE: <strong className="text-white">{queryResult.source.toUpperCase()}</strong>
+              </span>
+              {queryResult.truncated && (
+                <span className="truncated-badge ml-auto px-2 py-0.5 rounded-[2px] bg-amber-500/10 text-amber-300 border border-amber-500/30 font-mono text-[10px]">
+                  TRUNCATED AT 200 ROWS
+                </span>
+              )}
+            </div>
+          </section>
+        )}
 
-        {/* Right Pane: Interactive Result Table & Visualization */}
+        {/* Answer Summary + Result Table & Bar Chart */}
         <section
-          className="query-results-card flex flex-col bg-[#11151E] border border-white/10 rounded-lg overflow-hidden shadow-xl"
+          className="query-results-card w-full min-w-0 flex flex-col bg-[#11151E] border border-white/10 rounded-lg overflow-hidden shadow-xl"
           aria-label="Query Results & Charts"
         >
           <div className="card-header-bar flex items-center justify-between p-3.5 bg-[#181E2A] border-b border-white/10 flex-wrap gap-2">
@@ -416,7 +502,25 @@ export const RaceHistorian: React.FC = () => {
               <span>QUERY RESULTS: {queryResult.queryTitle.toUpperCase()}</span>
             </div>
 
-            <div className="view-mode-toggle-group flex items-center gap-2 font-mono text-xs">
+            <div className="view-mode-toggle-group flex items-center flex-wrap gap-2 font-mono text-xs">
+              <button
+                type="button"
+                className="export-csv-pill px-2.5 py-1 rounded-[2px] bg-white/5 border border-white/10 text-slate-300 hover:text-white hover:bg-white/10 transition-colors font-mono text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+                onClick={handleExportCsv}
+                disabled={queryResult.rows.length === 0}
+                title="Export query results as CSV"
+              >
+                📊 EXPORT CSV
+              </button>
+              <button
+                type="button"
+                className="export-json-pill px-2.5 py-1 rounded-[2px] bg-white/5 border border-white/10 text-slate-300 hover:text-white hover:bg-white/10 transition-colors font-mono text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+                onClick={handleExportJson}
+                disabled={queryResult.rows.length === 0}
+                title="Export query results as JSON"
+              >
+                📄 EXPORT JSON
+              </button>
               <button
                 type="button"
                 className="export-poster-pill px-2.5 py-1 rounded-[2px] bg-white/5 border border-white/10 text-slate-300 hover:text-white hover:bg-white/10 transition-colors font-mono text-xs disabled:opacity-40 disabled:cursor-not-allowed"
@@ -428,8 +532,23 @@ export const RaceHistorian: React.FC = () => {
               </button>
               <button
                 type="button"
+                data-testid="toggle-sql-editor-btn"
+                aria-expanded={showSqlEditor}
+                className={`toggle-sql-btn px-2.5 py-1 rounded-[2px] font-mono text-xs border transition-colors ${
+                  showSqlEditor
+                    ? 'bg-[#00D2FF]/20 text-[#00D2FF] border-[#00D2FF]/50 font-bold'
+                    : 'bg-white/5 text-slate-300 border-white/10 hover:text-white hover:bg-white/10'
+                }`}
+                onClick={() => setShowSqlEditor((prev) => !prev)}
+              >
+                {showSqlEditor ? '</> Hide SQL' : '</> Show & Edit SQL'}
+              </button>
+              <button
+                type="button"
                 className={`view-toggle-btn px-2.5 py-1 rounded-[2px] font-mono text-xs border ${
-                  activeViewMode === 'table' ? 'active bg-white/15 text-white border-white/30 font-bold' : 'bg-transparent text-[#8494AB] border-white/10 hover:text-white hover:bg-white/5'
+                  activeViewMode === 'table'
+                    ? 'active bg-white/15 text-white border-white/30 font-bold'
+                    : 'bg-transparent text-[#8494AB] border-white/10 hover:text-white hover:bg-white/5'
                 }`}
                 onClick={() => setActiveViewMode('table')}
               >
@@ -438,7 +557,9 @@ export const RaceHistorian: React.FC = () => {
               <button
                 type="button"
                 className={`view-toggle-btn px-2.5 py-1 rounded-[2px] font-mono text-xs border ${
-                  activeViewMode === 'chart' ? 'active bg-white/15 text-white border-white/30 font-bold' : 'bg-transparent text-[#8494AB] border-white/10 hover:text-white hover:bg-white/5'
+                  activeViewMode === 'chart'
+                    ? 'active bg-white/15 text-white border-white/30 font-bold'
+                    : 'bg-transparent text-[#8494AB] border-white/10 hover:text-white hover:bg-white/5'
                 }`}
                 onClick={() => setActiveViewMode('chart')}
               >
@@ -447,9 +568,34 @@ export const RaceHistorian: React.FC = () => {
             </div>
           </div>
 
+          {/* Plain-English KEY FINDING Card */}
+          <div
+            data-testid="historian-key-finding"
+            className="mx-4 mt-4 rounded-md border border-white/10 bg-[#181D28] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span>KEY FINDING</span>
+              </div>
+              <p className="text-sm font-semibold text-white leading-snug m-0">{narrative.headline}</p>
+              <p className="text-xs text-[#94A3B8] leading-relaxed m-0">{narrative.detail}</p>
+            </div>
+
+            {queryResult.compareDrivers?.length === 2 && (
+              <Link
+                to={`/drivers/compare?d1=${encodeURIComponent(queryResult.compareDrivers[0])}&d2=${encodeURIComponent(queryResult.compareDrivers[1])}`}
+                className="shrink-0 inline-flex items-center gap-1.5 rounded border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 font-mono text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 whitespace-nowrap"
+              >
+                <span>⚔️ Full Head-to-Head</span>
+                <span>→</span>
+              </Link>
+            )}
+          </div>
+
           {/* Unrecognized Query Suggestion Banner */}
           {queryResult.status === 'unrecognized' && (
-            <div className="unrecognized-banner p-4 m-4 rounded bg-amber-500/10 border border-amber-500/30 text-amber-200 flex flex-col gap-2 font-mono text-xs">
+            <div className="unrecognized-banner p-4 mx-4 mt-4 rounded bg-amber-500/10 border border-amber-500/30 text-amber-200 flex flex-col gap-2 font-mono text-xs">
               <div className="unrecognized-title flex items-center gap-2">
                 <span className="status-dot gold w-2 h-2 rounded-full bg-amber-400"></span>
                 <strong>QUERY NOT UNDERSTOOD</strong>
@@ -486,7 +632,7 @@ export const RaceHistorian: React.FC = () => {
                   <thead>
                     <tr className="border-b border-white/10 bg-white/[0.03] text-slate-400">
                       {queryResult.columns.map((col) => (
-                        <th key={col.key} className="p-3">
+                        <th key={col.key} className="p-3 whitespace-nowrap">
                           {col.label}
                         </th>
                       ))}
@@ -511,7 +657,7 @@ export const RaceHistorian: React.FC = () => {
                             return (
                               <td
                                 key={col.key}
-                                className={`p-3 ${isNumeric ? 'text-right font-bold text-white' : 'text-slate-300'}`}
+                                className={`p-3 ${isNumeric ? 'text-right font-bold text-white tabular-nums' : 'text-slate-300'}`}
                               >
                                 {val !== undefined && val !== null ? String(val) : '—'}
                               </td>

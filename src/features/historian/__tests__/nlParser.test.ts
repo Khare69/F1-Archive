@@ -68,4 +68,28 @@ describe('Natural Language Query Parser (nlParser)', () => {
 
     expect(formatted).toBe("SELECT * FROM driver WHERE name = 'O''Connor' AND year = 1995;");
   });
+
+  it('matches multi-driver head-to-head queries without colliding surnames', () => {
+    const sennaProst = parseNaturalLanguageQuery('1988 Senna vs Prost title battle', DEFAULT_ENTITY_INDEX);
+    expect(sennaProst.matched).toBe(true);
+    expect(sennaProst.compareDrivers).toEqual(['ayrton-senna', 'alain-prost']);
+    expect(sennaProst.sql).toContain('ayrton-senna');
+
+    const hamVer = parseNaturalLanguageQuery('Compare Hamilton and Verstappen', DEFAULT_ENTITY_INDEX);
+    expect(hamVer.matched).toBe(true);
+    expect(hamVer.compareDrivers).toEqual(['lewis-hamilton', 'max-verstappen']);
+    expect(hamVer.params).toEqual(['lewis-hamilton', 'max-verstappen']);
+  });
+
+  it('handles Circuit + Year and Constructor + Decade natural queries cleanly', () => {
+    const monaco2024 = parseNaturalLanguageQuery('Who won Monaco in 2024?', DEFAULT_ENTITY_INDEX);
+    expect(monaco2024.matched).toBe(true);
+    expect(monaco2024.params).toEqual(['monaco', 2024]);
+    expect(monaco2024.sql).toContain('r.circuit_id = ? AND r.year = ?');
+
+    const ferrari2000s = parseNaturalLanguageQuery('Ferrari wins in the 2000s', DEFAULT_ENTITY_INDEX);
+    expect(ferrari2000s.matched).toBe(true);
+    expect(ferrari2000s.params).toEqual(['ferrari', 2000, 2009]);
+    expect(ferrari2000s.sql).toContain('BETWEEN ? AND ?');
+  });
 });
