@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useQueryStates, parseAsString, parseAsBoolean, parseAsStringLiteral } from 'nuqs';
-import { getCircuitById } from '../../data/dataService';
+import { useCircuitGeometry } from '../circuits/circuitGeometryClient';
 import type { TelemetryShowdown, StrategySessionData } from '../../types/telemetry';
 import { GhostLapViewer3D, type PlaybackHandle } from './components/GhostLapViewer3D';
 import { TelemetryTraceChart } from './components/TelemetryTraceChart';
@@ -11,6 +11,13 @@ import { LiveTelemetryGauges } from './components/LiveTelemetryGauges';
 import { StrategyAnalytics } from './components/StrategyAnalytics';
 import { TimingTower } from './components/TimingTower';
 import { LiveSessionLoader } from './components/LiveSessionLoader';
+import {
+  TelemetryCustomizerBar,
+  type CameraMode,
+  type TrackRibbonMode,
+  type SpeedUnit,
+  type TelemetryChannelVisibility,
+} from './components/TelemetryCustomizerBar';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { ExperimentalBadge } from '../../components/ui/ExperimentalBadge';
 import { CopyShareLinkButton } from '../../components/ui/CopyShareLinkButton';
@@ -22,6 +29,21 @@ import {
 import type { TelemetryCatalogItem, ValidatedTelemetryPack } from './telemetryPackSchema';
 
 type TelemetryViewTab = 'ghost_replay' | 'timing_tower' | 'strategy_pace';
+
+const FALLBACK_OVAL_COORDS: [number, number, number][] = [
+  [0, 0, 0],
+  [4, 0.5, 0],
+  [7, 1.2, 3],
+  [5, 1.5, 6],
+  [1, 0.8, 7],
+  [-4, 0.2, 5],
+  [-8, 0, 2],
+  [-6, 0.2, -3],
+  [0, 0, 0],
+];
+
+const ALLOWED_SPEED_STRINGS = ['0.25', '0.5', '1', '1.5', '2', '4'] as const;
+type SpeedLiteral = (typeof ALLOWED_SPEED_STRINGS)[number];
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || !(target instanceof HTMLElement)) return false;
@@ -42,7 +64,10 @@ export const TelemetryHub: React.FC = () => {
   const [urlParams, setUrlParams] = useQueryStates({
     pack: parseAsString,
     labs: parseAsBoolean.withDefault(false),
-    speed: parseAsStringLiteral(['0.5', '1', '2'] as const).withDefault('1'),
+    speed: parseAsStringLiteral(ALLOWED_SPEED_STRINGS).withDefault('1'),
+    cam: parseAsStringLiteral(['overview', 'chase_a', 'chase_b', 'split', 'free'] as const).withDefault('overview'),
+    trackMode: parseAsStringLiteral(['sectors', 'dominance', 'speed', 'elevation'] as const).withDefault('sectors'),
+    units: parseAsStringLiteral(['kmh', 'mph'] as const).withDefault('kmh'),
   });
 
   const activeSlug = routeSlug || urlParams.pack || 'silverstone-2024-ham-vs-ver';
@@ -55,8 +80,20 @@ export const TelemetryHub: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TelemetryViewTab>('ghost_replay');
   const [playbackTime, setPlaybackTime] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [loop, setLoop] = useState<boolean>(false);
   const [scrubProgress, setScrubProgress] = useState<number | null>(null);
   const [customPack, setCustomPack] = useState<ValidatedTelemetryPack | null>(null);
+
+  // Local workspace customizer states
+  const [elevationExaggeration, setElevationExaggeration] = useState<number>(2);
+  const [showCorners, setShowCorners] = useState<boolean>(true);
+  const [visibleChannels, setVisibleChannels] = useState<TelemetryChannelVisibility>({
+    speed: true,
+    delta: true,
+    pedals: true,
+    gear: true,
+  });
+  const [customColors, setCustomColors] = useState<{ a?: string; b?: string }>({});
 
   // Load telemetry catalog
   const { data: indexList } = useQuery<TelemetryCatalogItem[]>({
@@ -80,8 +117,8 @@ export const TelemetryHub: React.FC = () => {
 
   const isExperimentalActive = Boolean(
     activeSlug.includes('sim') ||
-    activeSlug.includes('2026') ||
-    showdown?.provenance === 'experimental_simulation'
+      activeSlug.includes('2026') ||
+      showdown?.provenance === 'experimental_simulation'
   );
 
   // Load strategy dataset
@@ -95,22 +132,21 @@ export const TelemetryHub: React.FC = () => {
     enabled: Boolean(activeSlug),
   });
 
-  const circuit = (customPack || showdown) ? getCircuitById((customPack || showdown)!.circuitId) : undefined;
   const activeShowdown = (customPack || showdown) as TelemetryShowdown | undefined;
-  const trackCoords: [number, number, number][] =
-    circuit?.trackCoordinates && circuit.trackCoordinates.length > 3
-      ? circuit.trackCoordinates
-      : [
-          [0, 0, 0],
-          [4, 0.5, 0],
-          [7, 1.2, 3],
-          [5, 1.5, 6],
-          [1, 0.8, 7],
-          [-4, 0.2, 5],
-          [-8, 0, 2],
-          [-6, 0.2, -3],
-          [0, 0, 0],
-        ];
+
+  // Load authentic 3D track geometry + SRTM elevations lazily (fallback to oval only for unknown/custom openf1 circuits)
+  const geometryCircuitId =
+    activeShowdown?.circuitId && activeShowdown.circuitId !== 'openf1-circuit'
+      ? activeShowdown.circuitId
+      : null;
+  const { data: circuitGeometry } = useCircuitGeometry(geometryCircuitId);
+
+  const trackCoords = useMemo<[number, number, number][]>(() => {
+    if (circuitGeometry?.coordinates && circuitGeometry.coordinates.length > 3) {
+      return circuitGeometry.coordinates;
+    }
+    return FALLBACK_OVAL_COORDS;
+  }, [circuitGeometry]);
 
   const maxDuration = activeShowdown
     ? Math.max(activeShowdown.driverA.lapTimeSeconds, activeShowdown.driverB.lapTimeSeconds)
@@ -122,20 +158,25 @@ export const TelemetryHub: React.FC = () => {
     duration: maxDuration,
     isPlaying: false,
     speed: Number(urlParams.speed) || 1.0,
+    loop: false,
   });
 
-  // Sync ref duration when showdown changes
+  // Sync ref when showdown changes and reset per-pack color overrides
   useEffect(() => {
     playbackRef.current.time = 0;
     playbackRef.current.duration = maxDuration;
     playbackRef.current.isPlaying = false;
     playbackRef.current.speed = Number(urlParams.speed) || 1.0;
+    playbackRef.current.loop = loop;
     setPlaybackTime(0);
     setIsPlaying(false);
     setScrubProgress(null);
-  }, [activeSlug, maxDuration, urlParams.speed]);
+  }, [activeSlug, maxDuration, urlParams.speed, loop]);
 
-  // Handle Play/Pause
+  useEffect(() => {
+    setCustomColors({});
+  }, [activeShowdown?.slug]);
+
   const handlePlayPause = useCallback(() => {
     const nextState = !playbackRef.current.isPlaying;
     playbackRef.current.isPlaying = nextState;
@@ -148,23 +189,31 @@ export const TelemetryHub: React.FC = () => {
     setIsPlaying(nextState);
   }, [maxDuration]);
 
-  // Handle Seek
   const handleSeek = useCallback((time: number) => {
     playbackRef.current.time = time;
     setPlaybackTime(time);
   }, []);
 
-  // Handle Speed Change
   const handleSpeedChange = useCallback(
     (speed: number) => {
       playbackRef.current.speed = speed;
-      const speedStr = String(speed) as '0.5' | '1' | '2';
+      const candidate = String(speed);
+      const speedStr = (ALLOWED_SPEED_STRINGS as readonly string[]).includes(candidate)
+        ? (candidate as SpeedLiteral)
+        : '1';
       setUrlParams({ speed: speedStr });
     },
     [setUrlParams]
   );
 
-  // Handle Reset
+  const handleLoopToggle = useCallback(() => {
+    setLoop((prev) => {
+      const next = !prev;
+      playbackRef.current.loop = next;
+      return next;
+    });
+  }, []);
+
   const handleReset = useCallback(() => {
     playbackRef.current.time = 0;
     playbackRef.current.isPlaying = false;
@@ -191,7 +240,6 @@ export const TelemetryHub: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handlePlayPause, handleReset]);
 
-  // Throttled time sync from 3D canvas loop
   const handleTimeUpdateFromCanvas = useCallback((time: number) => {
     setPlaybackTime(time);
     if (!playbackRef.current.isPlaying) {
@@ -199,8 +247,8 @@ export const TelemetryHub: React.FC = () => {
     }
   }, []);
 
-  // Change active showdown
   const handleSelectShowdown = (newSlug: string) => {
+    setCustomPack(null);
     if (routeSlug) {
       navigate(`/telemetry/${newSlug}`);
     } else {
@@ -208,17 +256,39 @@ export const TelemetryHub: React.FC = () => {
     }
   };
 
-  // Toggle Experimental Labs
   const handleToggleLabs = () => {
     setUrlParams({ labs: !includeExperimental });
   };
 
-  // Bidirectional scrub sync from TelemetryTraceChart
   const handleScrubProgress = useCallback((progress: number | null) => {
     setScrubProgress(progress);
   }, []);
 
-  // Route SEO & JSON-LD
+  const handleCameraModeChange = useCallback(
+    (cam: CameraMode) => {
+      setUrlParams({ cam });
+    },
+    [setUrlParams]
+  );
+
+  const handleTrackModeChange = useCallback(
+    (trackMode: TrackRibbonMode) => {
+      setUrlParams({ trackMode });
+    },
+    [setUrlParams]
+  );
+
+  const handleSpeedUnitChange = useCallback(
+    (units: SpeedUnit) => {
+      setUrlParams({ units });
+    },
+    [setUrlParams]
+  );
+
+  const handleToggleChannel = useCallback((channel: keyof TelemetryChannelVisibility) => {
+    setVisibleChannels((prev) => ({ ...prev, [channel]: !prev[channel] }));
+  }, []);
+
   usePageMeta({
     title: showdown
       ? `${showdown.title} — 3D Telemetry Ghost-Lap & Strategy Analytics`
@@ -228,6 +298,9 @@ export const TelemetryHub: React.FC = () => {
       : '3D Telemetry Ghost-Lap Replay, 25-segment mini-sectors, and race pace tyre degradation modeling for Formula 1.',
     canonicalPath: `/telemetry${showdown ? `/${showdown.slug}` : ''}`,
   });
+
+  const colorA = customColors.a || activeShowdown?.driverA.teamColor || '#00D2BE';
+  const colorB = customColors.b || activeShowdown?.driverB.teamColor || '#3671C6';
 
   return (
     <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#090B10] px-4 py-6 sm:px-6 lg:px-8 text-white">
@@ -247,7 +320,6 @@ export const TelemetryHub: React.FC = () => {
 
             <div className="flex items-center gap-2">
               <CopyShareLinkButton label="Share Telemetry View" />
-              {/* Tab Switcher */}
               <div className="flex items-center gap-1 rounded bg-black/40 p-1 border border-white/5">
                 <button
                   type="button"
@@ -288,10 +360,10 @@ export const TelemetryHub: React.FC = () => {
 
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-wide text-white">
-              {showdown?.title || '3D TELEMETRY GHOST-LAP REPLAY'}
+              {activeShowdown?.title || '3D TELEMETRY GHOST-LAP REPLAY'}
             </h1>
             <p className="font-mono text-xs tracking-wider text-[#8494AB] mt-0.5">
-              {showdown?.subtitle || 'SECTOR-ANCHORED MULTI-CHANNEL TELEMETRY BENCHMARK'}
+              {activeShowdown?.subtitle || 'SECTOR-ANCHORED MULTI-CHANNEL TELEMETRY BENCHMARK'}
             </p>
           </div>
 
@@ -317,7 +389,7 @@ export const TelemetryHub: React.FC = () => {
 
             <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
               {visiblePacks.map((item) => {
-                const isSelected = item.slug === activeSlug;
+                const isSelected = !customPack && item.slug === activeSlug;
                 return (
                   <button
                     key={item.slug}
@@ -337,9 +409,7 @@ export const TelemetryHub: React.FC = () => {
                     <span className="text-[10px] text-neutral-500">
                       {item.circuitName.split(' ')[0]}
                     </span>
-                    {item.provenance === 'experimental_simulation' && (
-                      <ExperimentalBadge compact />
-                    )}
+                    {item.provenance === 'experimental_simulation' && <ExperimentalBadge compact />}
                   </button>
                 );
               })}
@@ -371,6 +441,31 @@ export const TelemetryHub: React.FC = () => {
           <>
             {activeTab === 'ghost_replay' ? (
               <div className="flex flex-col gap-5 w-full">
+                {/* Interactive Customizer Bar */}
+                <TelemetryCustomizerBar
+                  cameraMode={urlParams.cam}
+                  onCameraModeChange={handleCameraModeChange}
+                  trackMode={urlParams.trackMode}
+                  onTrackModeChange={handleTrackModeChange}
+                  elevationExaggeration={elevationExaggeration}
+                  onElevationExaggerationChange={setElevationExaggeration}
+                  showCorners={showCorners}
+                  onToggleCorners={() => setShowCorners((c) => !c)}
+                  speedUnit={urlParams.units}
+                  onSpeedUnitChange={handleSpeedUnitChange}
+                  visibleChannels={visibleChannels}
+                  onToggleChannel={handleToggleChannel}
+                  driverACode={activeShowdown.driverA.driverCode}
+                  driverBCode={activeShowdown.driverB.driverCode}
+                  colorA={colorA}
+                  colorB={colorB}
+                  defaultColorA={activeShowdown.driverA.teamColor}
+                  defaultColorB={activeShowdown.driverB.teamColor}
+                  onColorAChange={(hex) => setCustomColors((prev) => ({ ...prev, a: hex }))}
+                  onColorBChange={(hex) => setCustomColors((prev) => ({ ...prev, b: hex }))}
+                  onResetColors={() => setCustomColors({})}
+                />
+
                 {/* 3D Track Ghost Replay Canvas */}
                 <GhostLapViewer3D
                   showdown={activeShowdown}
@@ -380,6 +475,12 @@ export const TelemetryHub: React.FC = () => {
                   isPlaying={isPlaying}
                   scrubProgress={scrubProgress}
                   onTimeUpdate={handleTimeUpdateFromCanvas}
+                  cameraMode={urlParams.cam}
+                  trackMode={urlParams.trackMode}
+                  elevationExaggeration={elevationExaggeration}
+                  showCorners={showCorners}
+                  colorAOverride={colorA}
+                  colorBOverride={colorB}
                 />
 
                 {/* Transport Controls Bar */}
@@ -388,14 +489,24 @@ export const TelemetryHub: React.FC = () => {
                   currentTime={playbackTime}
                   duration={maxDuration}
                   isPlaying={isPlaying}
+                  loop={loop}
+                  circuitId={activeShowdown.circuitId}
+                  sectorBoundaries={activeShowdown.sectorBoundaries}
                   onPlayPauseToggle={handlePlayPause}
                   onSeek={handleSeek}
                   onSpeedChange={handleSpeedChange}
+                  onLoopToggle={handleLoopToggle}
                   onReset={handleReset}
                 />
 
                 {/* Live Digital Telemetry Gauges */}
-                <LiveTelemetryGauges showdown={activeShowdown} currentTime={playbackTime} />
+                <LiveTelemetryGauges
+                  showdown={activeShowdown}
+                  currentTime={playbackTime}
+                  speedUnit={urlParams.units}
+                  colorA={colorA}
+                  colorB={colorB}
+                />
 
                 {/* 4-Channel Synchronized Telemetry Traces with Bidirectional Scrub */}
                 <TelemetryTraceChart
@@ -404,6 +515,11 @@ export const TelemetryHub: React.FC = () => {
                   duration={maxDuration}
                   onSeek={handleSeek}
                   onScrubProgress={handleScrubProgress}
+                  speedUnit={urlParams.units}
+                  visibleChannels={visibleChannels}
+                  showCorners={showCorners}
+                  colorA={colorA}
+                  colorB={colorB}
                 />
               </div>
             ) : activeTab === 'timing_tower' ? (

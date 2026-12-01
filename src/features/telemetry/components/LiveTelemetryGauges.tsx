@@ -1,16 +1,28 @@
 import React, { useEffect, useRef } from 'react';
 import type { TelemetryShowdown } from '../../../types/telemetry';
 import { interpolateTelemetryAtTime } from '../telemetryMath';
+import { convertSpeedValue } from '../uplotTelemetryConfig';
+import type { SpeedUnit } from './TelemetryCustomizerBar';
 
 interface LiveTelemetryGaugesProps {
   showdown: TelemetryShowdown;
   currentTime: number;
+  speedUnit?: SpeedUnit;
+  colorA?: string;
+  colorB?: string;
 }
 
 export const LiveTelemetryGauges: React.FC<LiveTelemetryGaugesProps> = ({
   showdown,
   currentTime,
+  speedUnit = 'kmh',
+  colorA,
+  colorB,
 }) => {
+  const accentA = colorA || showdown.driverA.teamColor;
+  const accentB = colorB || showdown.driverB.teamColor;
+  const unitLabel = speedUnit === 'mph' ? 'MPH' : 'KM/H';
+
   const speedRefA = useRef<HTMLSpanElement>(null);
   const gearRefA = useRef<HTMLSpanElement>(null);
   const throttleBarA = useRef<HTMLDivElement>(null);
@@ -23,12 +35,15 @@ export const LiveTelemetryGauges: React.FC<LiveTelemetryGaugesProps> = ({
   const brakeBarB = useRef<HTMLDivElement>(null);
   const drsRefB = useRef<HTMLSpanElement>(null);
 
-  // Directly update DOM refs without component re-render loops (Trap 4)
+  // Directly update DOM refs without component re-render loops
   useEffect(() => {
     const sA = interpolateTelemetryAtTime(showdown.driverA.samples, currentTime);
     const sB = interpolateTelemetryAtTime(showdown.driverB.samples, currentTime);
 
-    if (speedRefA.current) speedRefA.current.textContent = `${sA.speed}`;
+    const dispSpeedA = Math.round(convertSpeedValue(sA.speed, speedUnit));
+    const dispSpeedB = Math.round(convertSpeedValue(sB.speed, speedUnit));
+
+    if (speedRefA.current) speedRefA.current.textContent = `${dispSpeedA}`;
     if (gearRefA.current) gearRefA.current.textContent = sA.gear !== null ? `${sA.gear}` : '-';
     if (throttleBarA.current) throttleBarA.current.style.width = `${sA.throttle}%`;
     if (brakeBarA.current) brakeBarA.current.style.width = `${sA.brake}%`;
@@ -39,7 +54,7 @@ export const LiveTelemetryGauges: React.FC<LiveTelemetryGaugesProps> = ({
       drsRefA.current.textContent = sA.drs ? 'DRS OPEN' : 'DRS';
     }
 
-    if (speedRefB.current) speedRefB.current.textContent = `${sB.speed}`;
+    if (speedRefB.current) speedRefB.current.textContent = `${dispSpeedB}`;
     if (gearRefB.current) gearRefB.current.textContent = sB.gear !== null ? `${sB.gear}` : '-';
     if (throttleBarB.current) throttleBarB.current.style.width = `${sB.throttle}%`;
     if (brakeBarB.current) brakeBarB.current.style.width = `${sB.brake}%`;
@@ -49,19 +64,19 @@ export const LiveTelemetryGauges: React.FC<LiveTelemetryGaugesProps> = ({
       }`;
       drsRefB.current.textContent = sB.drs ? 'DRS OPEN' : 'DRS';
     }
-  }, [currentTime, showdown]);
+  }, [currentTime, showdown, speedUnit]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
       {/* Driver A Gauges */}
       <div
         className="rounded-lg border border-white/10 bg-[#11151E] p-4 flex flex-col gap-3 shadow-lg border-l-4"
-        style={{ borderLeftColor: showdown.driverA.teamColor }}
+        style={{ borderLeftColor: accentA }}
       >
         <div className="flex items-center gap-2">
           <span
             className="h-2.5 w-2.5 rounded-full"
-            style={{ backgroundColor: showdown.driverA.teamColor }}
+            style={{ backgroundColor: accentA }}
           />
           <span className="font-display text-base font-bold text-white">
             {showdown.driverA.driverName}
@@ -79,10 +94,10 @@ export const LiveTelemetryGauges: React.FC<LiveTelemetryGaugesProps> = ({
 
         <div className="flex items-baseline justify-between border-b border-white/5 pb-2">
           <div className="flex items-baseline gap-1.5 font-mono">
-            <span ref={speedRefA} className="text-3xl font-extrabold text-white">
+            <span ref={speedRefA} data-testid="gauge-speed-a" className="text-3xl font-extrabold text-white">
               0
             </span>
-            <span className="text-xs text-[#8494AB]">KM/H</span>
+            <span className="text-xs text-[#8494AB]">{unitLabel}</span>
           </div>
 
           <div className="flex flex-col items-center font-mono">
@@ -120,12 +135,12 @@ export const LiveTelemetryGauges: React.FC<LiveTelemetryGaugesProps> = ({
       {/* Driver B Gauges */}
       <div
         className="rounded-lg border border-white/10 bg-[#11151E] p-4 flex flex-col gap-3 shadow-lg border-l-4"
-        style={{ borderLeftColor: showdown.driverB.teamColor }}
+        style={{ borderLeftColor: accentB }}
       >
         <div className="flex items-center gap-2">
           <span
             className="h-2.5 w-2.5 rounded-full"
-            style={{ backgroundColor: showdown.driverB.teamColor }}
+            style={{ backgroundColor: accentB }}
           />
           <span className="font-display text-base font-bold text-white">
             {showdown.driverB.driverName}
@@ -143,10 +158,10 @@ export const LiveTelemetryGauges: React.FC<LiveTelemetryGaugesProps> = ({
 
         <div className="flex items-baseline justify-between border-b border-white/5 pb-2">
           <div className="flex items-baseline gap-1.5 font-mono">
-            <span ref={speedRefB} className="text-3xl font-extrabold text-white">
+            <span ref={speedRefB} data-testid="gauge-speed-b" className="text-3xl font-extrabold text-white">
               0
             </span>
-            <span className="text-xs text-[#8494AB]">KM/H</span>
+            <span className="text-xs text-[#8494AB]">{unitLabel}</span>
           </div>
 
           <div className="flex flex-col items-center font-mono">
