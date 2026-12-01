@@ -230,12 +230,16 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     await towerTabBtn.click({ force: true });
     await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 10000 });
 
-    // 10. Explainable AI Race Historian & SQL Lab (Offline SQLite-WASM)
+    // 10. Explainable AI Race Historian & No-Code First Researcher (Offline SQLite-WASM)
     await page.goto('/historian');
     await expect(page.locator('.historian-page-root, h1').first()).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('.sql-inspector-card')).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('.copy-sql-btn').first()).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.engine-status-pill')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('historian-key-finding')).toBeVisible({ timeout: 15000 });
+
+    // SQL Editor stays collapsed by default in Learn/Pro mode; Export CSV/JSON live in Results header
+    await expect(page.locator('.sql-inspector-card')).toHaveCount(0);
+    await expect(page.locator('button', { hasText: 'EXPORT CSV' })).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('button', { hasText: 'EXPORT JSON' })).toBeVisible({ timeout: 10000 });
 
     // Test Temple of Speed (Monza) Masters preset (real SQLite-WASM execution)
     const monzaPresetBtn = page.locator('.preset-chip', { hasText: 'Monza' });
@@ -247,7 +251,11 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     await expect(resultsTable).toContainText('Michael Schumacher', { timeout: 15000 });
     await expect(resultsTable).toContainText('5');
 
-    // Test custom CodeMirror SQL editing and live execution
+    // Expand Show & Edit SQL and test custom CodeMirror SQL editing + execution
+    await page.getByTestId('toggle-sql-editor-btn').click();
+    await expect(page.locator('.sql-inspector-card')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.copy-sql-btn').first()).toBeVisible({ timeout: 10000 });
+
     const cmContent = page.locator('.cm-content[role="textbox"]');
     await cmContent.click();
     await page.keyboard.press('ControlOrMeta+A');
@@ -782,6 +790,165 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     await expect(starterStory).toBeVisible();
     await starterStory.click();
     await expect(page).toHaveURL(/\/seasons/);
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('POL-05 Archive Layout Geometry & Data Fidelity: full desktop width, zero overlap, zero null/SF-24 regressions', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // 1. /seasons right detail panel spans full right column (>= 650px) + no horizontal overflow
+    await page.goto('/seasons');
+    const seasonsDetail = page.locator('.seasons-archive-page > div > :nth-child(2)').first();
+    await expect(seasonsDetail).toBeVisible({ timeout: 10000 });
+    const seasonsBox = await seasonsDetail.boundingBox();
+    expect(seasonsBox).not.toBeNull();
+    expect(seasonsBox!.width).toBeGreaterThanOrEqual(650);
+
+    // Navbar single-line & non-overlapping check inside 56px header (h-14)
+    const navLinks = page.locator('header nav a');
+    const navCount = await navLinks.count();
+    let prevRight = -1;
+    for (let i = 0; i < navCount; i++) {
+      const link = navLinks.nth(i);
+      const box = await link.boundingBox();
+      if (box && box.width > 0) {
+        expect(box.height).toBeLessThanOrEqual(58);
+        expect(box.x).toBeGreaterThanOrEqual(prevRight - 2);
+        const isSingleLine = await link.evaluate(
+          (el) => window.getComputedStyle(el).whiteSpace === 'nowrap' && el.scrollWidth <= el.clientWidth + 2
+        );
+        expect(isSingleLine).toBe(true);
+        prevRight = box.x + box.width;
+      }
+    }
+    const noHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    );
+    expect(noHorizontalOverflow).toBe(true);
+
+    // 2. /drivers shows Lewis Hamilton (never Adderly Fong or '(null)'), non-overlapping filter pills, and >= 20 active 2026 drivers
+    await page.goto('/drivers');
+    const driversDetail = page.locator('.drivers-archive-page > div > :nth-child(2)').first();
+    await expect(driversDetail).toBeVisible({ timeout: 10000 });
+    const driversBox = await driversDetail.boundingBox();
+    expect(driversBox).not.toBeNull();
+    expect(driversBox!.width).toBeGreaterThanOrEqual(650);
+
+    await expect(page.locator('h1')).toContainText('Lewis Hamilton');
+    const driversBodyText = await page.innerText('body');
+    expect(driversBodyText).not.toContain('(null)');
+    expect(await page.title()).not.toContain('(null)');
+
+    // Filter pills do not overlap each other inside the 360px sidebar
+    const driverFilterTabs = page.locator('.drivers-archive-page aside button', {
+      hasText: /ACTIVE 2026|CHAMPIONS|ALL PILOTS/,
+    });
+    expect(await driverFilterTabs.count()).toBe(3);
+    const dBox0 = await driverFilterTabs.nth(0).boundingBox();
+    const dBox1 = await driverFilterTabs.nth(1).boundingBox();
+    const dBox2 = await driverFilterTabs.nth(2).boundingBox();
+    expect(dBox0!.x + dBox0!.width).toBeLessThanOrEqual(dBox1!.x + 1);
+    expect(dBox1!.x + dBox1!.width).toBeLessThanOrEqual(dBox2!.x + 1);
+
+    const drivers2026Btn = page.locator('button', { hasText: 'ACTIVE 2026' });
+    await drivers2026Btn.click();
+    await expect(
+      page.locator('.drivers-archive-page aside span', { hasText: /PILOTS$/ })
+    ).toHaveText(/^(2[0-9]|3[0-9])\s+PILOTS$/);
+
+    // 3. /teams renders full-width detail panel, 2026 Ferrari shows '2026 Regulation Spec' and never 'SF-24'
+    await page.goto('/teams');
+    const teamsDetail = page.locator('.teams-archive-page > div > :nth-child(2)').first();
+    await expect(teamsDetail).toBeVisible({ timeout: 10000 });
+    const teamsBox = await teamsDetail.boundingBox();
+    expect(teamsBox).not.toBeNull();
+    expect(teamsBox!.width).toBeGreaterThanOrEqual(650);
+
+    const teamFilterTabs = page.locator('.teams-archive-page aside button', {
+      hasText: /ACTIVE 2026|HISTORIC|ALL/,
+    });
+    expect(await teamFilterTabs.count()).toBe(3);
+    const tBox0 = await teamFilterTabs.nth(0).boundingBox();
+    const tBox1 = await teamFilterTabs.nth(1).boundingBox();
+    const tBox2 = await teamFilterTabs.nth(2).boundingBox();
+    expect(tBox0!.x + tBox0!.width).toBeLessThanOrEqual(tBox1!.x + 1);
+    expect(tBox1!.x + tBox1!.width).toBeLessThanOrEqual(tBox2!.x + 1);
+
+    const teamsBodyText = await page.innerText('body');
+    expect(teamsBodyText).not.toContain('SF-24');
+    await expect(page.locator('.teams-archive-page')).toContainText('2026 Regulation Spec');
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('POL-05 Historian No-Code First & Multi-Driver Comparison', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/historian');
+    await expect(page.getByText(/GUIDED QUESTION BUILDER/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('historian-key-finding')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.sql-inspector-card')).toHaveCount(0);
+
+    // Guided Question Builder updates results cleanly without writing SQL
+    await page.selectOption('#vqb-question-type', 'most_poles');
+    await expect(page.locator('.historian-table')).toContainText('Lewis Hamilton', { timeout: 15000 });
+
+    // Multi-driver natural query ("Compare Hamilton and Verstappen") renders comparison link
+    const nlInput = page.getByLabel(/Natural language Formula 1 query/i);
+    await nlInput.fill('Compare Hamilton and Verstappen');
+    await page.getByRole('button', { name: /Ask Historian/i }).click();
+    await expect(page.getByRole('link', { name: /Full Head-to-Head/i })).toBeVisible({ timeout: 15000 });
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('POL-05 Telemetry 3D Customizer: camera, overlay, unit toggle & loop playback', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/telemetry');
+    await expect(page.getByRole('button', { name: /^Chase A$/i })).toBeVisible({ timeout: 15000 });
+
+    await page.getByRole('button', { name: /^Chase A$/i }).click();
+    await expect(page.getByRole('button', { name: /^Chase A$/i })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: /^Dominance$/i }).click();
+    await expect(page.getByRole('button', { name: /^Dominance$/i })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: /^mph$/i }).click();
+    await expect(page.getByRole('button', { name: /^mph$/i })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('text=MPH').first()).toBeVisible({ timeout: 10000 });
+
+    await page.getByRole('button', { name: /^Playback speed 4x$/i }).click();
+    await page.getByRole('button', { name: /LOOP/i }).click();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('POL-05 Pit-Wall Customizer & Custom Stint Builder', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/pitwall');
+    await expect(page.getByTestId('custom-strategy-builder')).toBeVisible({ timeout: 10000 });
+
+    // Select Spa circuit preset
+    await page.selectOption('#circuit-select', 'spa');
+    await expect(page.locator('#total-laps-input')).toHaveValue('44');
+
+    // Add a 3rd stint and toggle track temp / weather / traffic
+    await page.getByRole('button', { name: /\+ Add Stint/i }).click();
+    await expect(page.locator('text=STINT 3')).toBeVisible();
+
+    await page.locator('#track-temp-slider').fill('48');
+    await page.getByRole('button', { name: /Mixed Rain/i }).click();
+    await page.getByRole('button', { name: /Clean Air Rejoin: OFF/i }).click();
+    await expect(page.getByTestId('custom-strategy-delta-badge')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
   });
