@@ -46,7 +46,10 @@ export interface RawDriver {
   id: string;
   name: string;
   fullName?: string;
-  countryId: string;
+  countryId?: string;
+  nationalityCountryId?: string | null;
+  countryOfBirthCountryId?: string | null;
+  secondNationalityCountryId?: string | null;
   permanentNumber?: number;
   dateOfBirth?: string;
   totalChampionshipWins?: number;

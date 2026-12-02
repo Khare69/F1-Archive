@@ -112,7 +112,7 @@ function compute25MiniSectors(samplesA, samplesB) {
 }
 
 // Generate realistic Stint Pace datasets for Strategy Analytics
-function generateStints(sessionFastest, totalLaps) {
+function generateStints(sessionFastest, totalLaps, driverA, driverB) {
   const fuelBurnPerLap = 1.65; // kg/lap
   const fuelEffectPerKg = 0.038; // sec/kg
   const startFuel = totalLaps * fuelBurnPerLap;
@@ -120,9 +120,9 @@ function generateStints(sessionFastest, totalLaps) {
   // Driver A: Medium -> Hard strategy
   const driverAStints = [
     {
-      driverCode: 'VER',
-      driverName: 'Max Verstappen',
-      teamColor: '#0808EF',
+      driverCode: driverA.driverCode,
+      driverName: driverA.driverName,
+      teamColor: driverA.teamColor,
       compound: 'MEDIUM',
       startLap: 1,
       endLap: 22,
@@ -130,9 +130,9 @@ function generateStints(sessionFastest, totalLaps) {
       degSlope: 0.082
     },
     {
-      driverCode: 'VER',
-      driverName: 'Max Verstappen',
-      teamColor: '#0808EF',
+      driverCode: driverA.driverCode,
+      driverName: driverA.driverName,
+      teamColor: driverA.teamColor,
       compound: 'HARD',
       startLap: 23,
       endLap: totalLaps,
@@ -141,12 +141,12 @@ function generateStints(sessionFastest, totalLaps) {
     }
   ];
 
-  // Driver B: Soft -> Medium -> Soft strategy
+  // Driver B: Soft -> Medium -> Medium strategy
   const driverBStints = [
     {
-      driverCode: 'NOR',
-      driverName: 'Lando Norris',
-      teamColor: '#FF8000',
+      driverCode: driverB.driverCode,
+      driverName: driverB.driverName,
+      teamColor: driverB.teamColor,
       compound: 'SOFT',
       startLap: 1,
       endLap: 16,
@@ -154,9 +154,9 @@ function generateStints(sessionFastest, totalLaps) {
       degSlope: 0.115
     },
     {
-      driverCode: 'NOR',
-      driverName: 'Lando Norris',
-      teamColor: '#FF8000',
+      driverCode: driverB.driverCode,
+      driverName: driverB.driverName,
+      teamColor: driverB.teamColor,
       compound: 'MEDIUM',
       startLap: 17,
       endLap: 38,
@@ -164,9 +164,9 @@ function generateStints(sessionFastest, totalLaps) {
       degSlope: 0.078
     },
     {
-      driverCode: 'NOR',
-      driverName: 'Lando Norris',
-      teamColor: '#FF8000',
+      driverCode: driverB.driverCode,
+      driverName: driverB.driverName,
+      teamColor: driverB.teamColor,
       compound: 'MEDIUM',
       startLap: 39,
       endLap: totalLaps,
@@ -646,7 +646,7 @@ for (const cfg of SHOWDOWNS) {
   console.log(`  ✓ Generated ${cfg.slug}.json (${fileSizeKb} KB)`);
 
   // Generate strategy dataset
-  const strategyData = generateStints(cfg.driverA.lapTimeSeconds, cfg.totalRaceLaps);
+  const strategyData = generateStints(cfg.driverA.lapTimeSeconds, cfg.totalRaceLaps, cfg.driverA, cfg.driverB);
   const strategyFile = path.join(TELEMETRY_DIR, `strategy-${cfg.slug}.json`);
   fs.writeFileSync(strategyFile, JSON.stringify(strategyData));
 
