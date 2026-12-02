@@ -8,6 +8,7 @@ import { KeyboardShortcutsModal } from './components/Layout/KeyboardShortcutsMod
 import { LazyPerfDebugOverlay } from './components/DevTools/LazyPerfDebugOverlay';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 import { useInspectQuery } from './contexts/InspectQueryContext';
+import { RouteProgressBar } from './components/Layout/RouteProgressBar';
 import './App.css';
 
 const LazyInspectQueryDrawer = React.lazy(() =>
@@ -36,6 +37,7 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="f1-app-root">
+      <RouteProgressBar />
       <Navigation onOpenSearch={() => setIsSearchOpen(true)} onOpenShortcuts={() => setIsShortcutsOpen(true)} />
       <LazyPerfDebugOverlay />
       <InspectQueryDrawerMount />

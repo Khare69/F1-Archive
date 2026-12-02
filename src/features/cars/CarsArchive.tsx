@@ -47,6 +47,10 @@ export const CarsArchive: React.FC = () => {
 
   const eraSpec = getCarEraSpec(eraId);
   const selectedTeam = getTeamById(teamId) || teams[0];
+  const activeCarName =
+    eraSpec.id === '2026_active_aero'
+      ? selectedTeam.carName2026 ?? '2026 Regulation Spec'
+      : selectedTeam.carName;
 
   const [showAero, setShowAero] = useState(false);
   const [hoveredPart, setHoveredPart] = useState<PartHoverInfo | null>(null);
@@ -103,8 +107,8 @@ export const CarsArchive: React.FC = () => {
   });
 
   return (
-    <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#090B10] px-4 py-6 sm:px-6 lg:px-8 text-white">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-6">
+    <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#090B10] py-6 text-white">
+      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 flex flex-col gap-6">
         {/* Top Header Row */}
         <section className="flex flex-col gap-3 rounded-lg border border-white/10 bg-[#11151E] p-5 shadow-2xl">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -125,7 +129,7 @@ export const CarsArchive: React.FC = () => {
               {selectedTeam.name} // {eraSpec.title}
             </h1>
             <p className="font-mono text-xs text-[#8494AB] mt-0.5">
-              {selectedTeam.carName} • {eraSpec.subtitle}
+              {activeCarName} • {eraSpec.subtitle}
             </p>
           </div>
         </section>
@@ -143,7 +147,7 @@ export const CarsArchive: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left 3D Viewport (8 Columns) */}
           <div className="lg:col-span-8 flex flex-col gap-3">
-            <div className="relative h-[480px] sm:h-[560px] w-full rounded-lg border border-white/10 bg-gradient-to-b from-[#0c121e] to-[#05070c] overflow-hidden shadow-2xl">
+            <div className="relative isolate h-[480px] sm:h-[560px] w-full rounded-lg border border-white/10 bg-gradient-to-b from-[#0c121e] to-[#05070c] overflow-hidden shadow-2xl">
               {/* Floating Top Controls Dock */}
               <div className="absolute top-3 left-3 z-10">
                 <CarViewportControls

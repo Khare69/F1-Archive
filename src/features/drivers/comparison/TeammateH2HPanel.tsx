@@ -3,6 +3,7 @@ import {
   type RawTeammateH2HRecord,
   resolveTeammatePair
 } from './comparisonMetrics';
+import { ensureReadableTextColor } from '../../../utils/colorContrast';
 
 export interface TeammateH2HPanelProps {
   teammatesMap: Record<string, RawTeammateH2HRecord> | undefined | null;
@@ -33,6 +34,8 @@ export const TeammateH2HPanel: React.FC<TeammateH2HPanelProps> = ({
 
   const hasYears = battle.years && battle.years.length > 0;
   const hasConstructors = battle.constructors && battle.constructors.length > 0;
+  const readableColorA = ensureReadableTextColor(colorA);
+  const readableColorB = ensureReadableTextColor(colorB);
 
   return (
     <div className="bg-[#0f172a]/80 backdrop-blur-md border border-amber-500/30 rounded-lg p-5 relative overflow-hidden">
@@ -72,7 +75,7 @@ export const TeammateH2HPanel: React.FC<TeammateH2HPanelProps> = ({
           <div className="flex items-center justify-center gap-3 w-full font-telemetry font-bold text-lg mb-1">
             <span
               style={{
-                color: battle.leftBothFinishedWins >= battle.rightBothFinishedWins ? colorA : '#64748b'
+                color: battle.leftBothFinishedWins >= battle.rightBothFinishedWins ? readableColorA : '#64748b'
               }}
             >
               {battle.leftBothFinishedWins}
@@ -80,7 +83,7 @@ export const TeammateH2HPanel: React.FC<TeammateH2HPanelProps> = ({
             <span className="text-slate-600 text-xs font-normal">vs</span>
             <span
               style={{
-                color: battle.rightBothFinishedWins >= battle.leftBothFinishedWins ? colorB : '#64748b'
+                color: battle.rightBothFinishedWins >= battle.leftBothFinishedWins ? readableColorB : '#64748b'
               }}
             >
               {battle.rightBothFinishedWins}
@@ -96,7 +99,7 @@ export const TeammateH2HPanel: React.FC<TeammateH2HPanelProps> = ({
           <div className="flex items-center justify-center gap-3 w-full font-telemetry font-bold text-lg mb-1">
             <span
               style={{
-                color: battle.leftAllStartsWins >= battle.rightAllStartsWins ? colorA : '#64748b'
+                color: battle.leftAllStartsWins >= battle.rightAllStartsWins ? readableColorA : '#64748b'
               }}
             >
               {battle.leftAllStartsWins}
@@ -104,7 +107,7 @@ export const TeammateH2HPanel: React.FC<TeammateH2HPanelProps> = ({
             <span className="text-slate-600 text-xs font-normal">vs</span>
             <span
               style={{
-                color: battle.rightAllStartsWins >= battle.leftAllStartsWins ? colorB : '#64748b'
+                color: battle.rightAllStartsWins >= battle.leftAllStartsWins ? readableColorB : '#64748b'
               }}
             >
               {battle.rightAllStartsWins}
@@ -120,7 +123,7 @@ export const TeammateH2HPanel: React.FC<TeammateH2HPanelProps> = ({
           <div className="flex items-center justify-center gap-3 w-full font-telemetry font-bold text-lg mb-1">
             <span
               style={{
-                color: battle.leftQualiWins >= battle.rightQualiWins ? colorA : '#64748b'
+                color: battle.leftQualiWins >= battle.rightQualiWins ? readableColorA : '#64748b'
               }}
             >
               {battle.leftQualiWins}
@@ -128,7 +131,7 @@ export const TeammateH2HPanel: React.FC<TeammateH2HPanelProps> = ({
             <span className="text-slate-600 text-xs font-normal">vs</span>
             <span
               style={{
-                color: battle.rightQualiWins >= battle.leftQualiWins ? colorB : '#64748b'
+                color: battle.rightQualiWins >= battle.leftQualiWins ? readableColorB : '#64748b'
               }}
             >
               {battle.rightQualiWins}
@@ -144,7 +147,7 @@ export const TeammateH2HPanel: React.FC<TeammateH2HPanelProps> = ({
           <div className="flex items-center justify-center gap-3 w-full font-telemetry font-bold text-lg mb-1">
             <span
               style={{
-                color: battle.leftPoints >= battle.rightPoints ? colorA : '#64748b'
+                color: battle.leftPoints >= battle.rightPoints ? readableColorA : '#64748b'
               }}
             >
               {battle.leftPoints}
@@ -152,7 +155,7 @@ export const TeammateH2HPanel: React.FC<TeammateH2HPanelProps> = ({
             <span className="text-slate-600 text-xs font-normal">vs</span>
             <span
               style={{
-                color: battle.rightPoints >= battle.leftPoints ? colorB : '#64748b'
+                color: battle.rightPoints >= battle.leftPoints ? readableColorB : '#64748b'
               }}
             >
               {battle.rightPoints}

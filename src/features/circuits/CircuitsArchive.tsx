@@ -43,7 +43,17 @@ export const CircuitsArchive: React.FC = () => {
   const [activeBottomTab, setActiveBottomTab] = useState<'winners' | 'eras'>('winners');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const selectedCircuit = getCircuitById(circuitId) || allCircuits[0]!;
+  const defaultCircuit = useMemo(() => {
+    return (
+      getCircuitById('silverstone') ||
+      allCircuits
+        .filter((c) => MODERN_CALENDAR_IDS.has(c.id))
+        .sort((a, b) => (b.totalRaces ?? 0) - (a.totalRaces ?? 0))[0] ||
+      allCircuits[0]
+    );
+  }, [allCircuits]);
+
+  const selectedCircuit = getCircuitById(circuitId) || defaultCircuit!;
 
   // Lazy circuit geometry fetch
   const { data: geometryData } = useCircuitGeometry(selectedCircuit?.id);
@@ -202,7 +212,7 @@ export const CircuitsArchive: React.FC = () => {
       </div>
 
       {/* ── 65% / 35% Desktop Split Viewport (I-03) ── */}
-      <main className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <section aria-label="Circuit geometry and corner inspector" className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left 65%: 3D Elevation / 2D SVG Viewport */}
         <div className="lg:col-span-8 flex flex-col">
           <Track3DViewer
@@ -234,7 +244,7 @@ export const CircuitsArchive: React.FC = () => {
             onFilterModeChange={setFilterMode}
           />
         </div>
-      </main>
+      </section>
 
       {/* ── Bottom Section: Past Winners & Eras ── */}
       <section className="bg-[#0B0E14] border border-white/10 rounded-lg p-4">
@@ -285,8 +295,11 @@ export const CircuitsArchive: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-white/5">
                 {selectedCircuit.pastWinners && selectedCircuit.pastWinners.length > 0 ? (
-                  selectedCircuit.pastWinners.slice(0, 10).map((w) => (
-                    <tr key={w.year} className="hover:bg-white/5 transition-colors">
+                  selectedCircuit.pastWinners.slice(0, 10).map((w, idx) => (
+                    <tr
+                      key={`${w.year}-${w.round ?? w.raceName ?? w.driverId ?? w.driverName}-${idx}`}
+                      className="hover:bg-white/5 transition-colors"
+                    >
                       <td className="p-2.5 text-sky-400 font-bold">{w.year}</td>
                       <td className="p-2.5 text-white font-semibold">{w.driverName}</td>
                       <td className="p-2.5 text-slate-300">{w.constructorName}</td>

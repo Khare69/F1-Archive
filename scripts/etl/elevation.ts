@@ -20,9 +20,11 @@ export class ElevationService {
   private cachePath: string;
   private cache: ElevationCache = {};
   private dirty = false;
+  private skipNetwork: boolean;
 
-  constructor(cacheDir: string) {
+  constructor(cacheDir: string, options?: { skipNetwork?: boolean }) {
     this.cachePath = path.join(cacheDir, 'elevations.json');
+    this.skipNetwork = Boolean(options?.skipNetwork);
     this.loadCache();
   }
 
@@ -68,7 +70,7 @@ export class ElevationService {
       }
     }
 
-    if (missingCoords.length === 0) {
+    if (missingCoords.length === 0 || this.skipNetwork) {
       return results;
     }
 

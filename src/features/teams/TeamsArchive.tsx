@@ -17,6 +17,7 @@ import { StatCard } from '../../components/StatCard/StatCard';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { TelemetryDataTable } from '../../components/ui/TelemetryDataTable';
 import { CopyShareLinkButton } from '../../components/ui/CopyShareLinkButton';
+import { ensureReadableTextColor } from '../../utils/colorContrast';
 
 export const TeamsArchive: React.FC = () => {
   const { teamId } = useParams<{ teamId?: string }>();
@@ -69,6 +70,7 @@ export const TeamsArchive: React.FC = () => {
 
   const teamDrivers = getTeamDrivers(selectedTeam.id);
   const seasonsWon = getSeasonsWonByTeam(selectedTeam.id);
+  const readableTeamColor = ensureReadableTextColor(selectedTeam.color);
 
   const handleSelectTeam = (id: string) => {
     navigate(`/teams/${id}`);
@@ -192,7 +194,7 @@ export const TeamsArchive: React.FC = () => {
         </aside>
 
         {/* Main Content Area */}
-        <main className="w-full min-w-0 space-y-6">
+        <section aria-label="Constructor profile and specifications" className="w-full min-w-0 space-y-6">
           {/* Team Hero Header */}
           <div
             className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-6 relative overflow-hidden"
@@ -218,7 +220,7 @@ export const TeamsArchive: React.FC = () => {
                     <span>•</span>
                     <span className="text-cyan-400">F1DB SYNCED (v{meta.f1dbVersion})</span>
                   </div>
-                  <h1 className="text-3xl font-black text-slate-100 tracking-tight font-headline" style={{ color: selectedTeam.color }}>
+                  <h1 className="text-3xl font-black text-slate-100 tracking-tight font-headline" style={{ color: readableTeamColor }}>
                     {selectedTeam.name}
                   </h1>
                   <div className="flex items-center gap-2 flex-wrap mt-1">
@@ -241,7 +243,7 @@ export const TeamsArchive: React.FC = () => {
                   style={{
                     borderColor: selectedTeam.color,
                     backgroundColor: `${selectedTeam.color}22`,
-                    color: selectedTeam.color,
+                    color: readableTeamColor,
                   }}
                 >
                   <span>INSPECT 3D CHASSIS →</span>
@@ -301,7 +303,7 @@ export const TeamsArchive: React.FC = () => {
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-telemetry font-bold text-sm" style={{ color: selectedTeam.color }}>
+                        <span className="font-telemetry font-bold text-sm" style={{ color: readableTeamColor }}>
                           {driver.number ? `#${driver.number}` : driver.code || '—'}
                         </span>
                         <span className="font-bold text-slate-100 text-sm">{driver.name}</span>
@@ -354,7 +356,7 @@ export const TeamsArchive: React.FC = () => {
               </div>
             </div>
           </section>
-        </main>
+        </section>
       </div>
     </div>
   );

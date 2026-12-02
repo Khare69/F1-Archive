@@ -623,6 +623,8 @@ export async function transformF1Data(
         const rawConstr = rawConstructors.find(c => c.id === winner.constructorId);
         pastWinners.push({
           year: r.year,
+          round: r.round,
+          raceName: r.officialName || null,
           driverId: winner.driverId,
           driverName: rawDriver?.name || winner.driverId,
           constructorId: winner.constructorId,
@@ -633,6 +635,7 @@ export async function transformF1Data(
     }
 
     const poleToWinRate = recordedPoles > 0 ? Number(((poleWins / recordedPoles) * 100).toFixed(1)) : null;
+    const computedFirstGP = cRaces.length > 0 ? Math.min(...cRaces.map(r => r.year)) : null;
 
     // trackCoordinates is NOT included in summary circuits.json!
     const countryName = countryNameMap.get(rc.countryId.toLowerCase()) || rc.countryId;
@@ -645,7 +648,7 @@ export async function transformF1Data(
       turns: rc.turns || null,
       lapRecord: rc.lapRecord || null,
       lapRecordHolder: rc.lapRecordHolder || null,
-      firstGP: rc.firstRaceYear ?? (cId === 'madring' || cId === 'madrid' ? 2026 : null),
+      firstGP: rc.firstRaceYear ?? computedFirstGP ?? (cId === 'madring' || cId === 'madrid' ? 2026 : null),
       drsZones: rc.drsZones ?? null,
       elevation: splineMeta.elevationDeltaM ? `+${splineMeta.elevationDeltaM}m` : null,
       type: rc.type === 'STREET' ? 'Street' : rc.type === 'SEMI_PERMANENT' ? 'Semi-Permanent' : 'Permanent',
@@ -817,6 +820,7 @@ export async function transformF1Data(
       (latestResult ? normalizeTeamId(latestResult.constructorId) : 'historic');
     const winRate = starts > 0 ? Number(((wins / starts) * 100).toFixed(1)) : 0;
     const podiumRate = starts > 0 ? Number(((podiums / starts) * 100).toFixed(1)) : 0;
+    const rawCountryId = d.nationalityCountryId || d.countryOfBirthCountryId || d.countryId;
 
     drivers.push({
       id: primaryId,
@@ -825,7 +829,7 @@ export async function transformF1Data(
       name: d.name,
       fullName: d.fullName || d.name,
       number: d.permanentNumber != null ? Number(d.permanentNumber) : null,
-      country: d.countryId ? (countryNameMap.get(d.countryId.toLowerCase()) || d.countryId) : 'International',
+      country: rawCountryId ? (countryNameMap.get(rawCountryId.toLowerCase()) || rawCountryId) : 'International',
       teamId,
       wins,
       podiums,

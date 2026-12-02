@@ -4,6 +4,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { LiveDriverStanding, LiveConstructorStanding } from '../../types/f1';
 import { getTeamById, getDriverById } from '../../data/dataService';
 import { TelemetryDataTable } from '../../components/ui/TelemetryDataTable';
+import { ensureReadableTextColor } from '../../utils/colorContrast';
 
 interface DriversTableProps {
   type: 'wdc';
@@ -64,7 +65,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = (props) => {
                     driver.driverName
                   )}
                 </span>
-                <span className="font-telemetry text-[11px] font-semibold tracking-wider uppercase" style={{ color: teamColor }}>
+                <span className="font-telemetry text-[11px] font-semibold tracking-wider uppercase" style={{ color: ensureReadableTextColor(teamColor) }}>
                   {driver.constructorName}
                 </span>
               </div>

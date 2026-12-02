@@ -52,7 +52,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/"
         element={
-          <RouteShell fallbackTitle="Home Dashboard Fault">
+          <RouteShell key="home" fallbackTitle="Home Dashboard Fault">
             <Home />
           </RouteShell>
         }
@@ -64,7 +64,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/seasons/:year?"
           element={
-            <RouteShell fallbackTitle="Seasons Archive Fault" loadingLabel="LOADING SEASONS ARCHIVE...">
+            <RouteShell key="seasons" fallbackTitle="Seasons Archive Fault" loadingLabel="LOADING SEASONS ARCHIVE...">
               <SeasonsArchive />
             </RouteShell>
           }
@@ -72,7 +72,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/teams/:teamId?"
           element={
-            <RouteShell fallbackTitle="Constructors Vault Fault" loadingLabel="LOADING CONSTRUCTORS...">
+            <RouteShell key="teams" fallbackTitle="Constructors Vault Fault" loadingLabel="LOADING CONSTRUCTORS...">
               <TeamsArchive />
             </RouteShell>
           }
@@ -80,7 +80,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/drivers/compare"
           element={
-            <RouteShell fallbackTitle="Driver Comparison Fault" loadingLabel="INITIALIZING COMPARISON...">
+            <RouteShell key="drivers-compare" fallbackTitle="Driver Comparison Fault" loadingLabel="INITIALIZING COMPARISON...">
               <DriverComparison />
             </RouteShell>
           }
@@ -88,7 +88,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/drivers/:driverId?"
           element={
-            <RouteShell fallbackTitle="Drivers Archive Fault" loadingLabel="LOADING DRIVERS...">
+            <RouteShell key="drivers" fallbackTitle="Drivers Archive Fault" loadingLabel="LOADING DRIVERS...">
               <DriversArchive />
             </RouteShell>
           }
@@ -96,7 +96,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/circuits/:circuitId?"
           element={
-            <RouteShell fallbackTitle="Circuits Archive Fault" loadingLabel="LOADING CIRCUITS GEOMETRY..." disableTransition>
+            <RouteShell key="circuits" fallbackTitle="Circuits Archive Fault" loadingLabel="LOADING CIRCUITS GEOMETRY..." disableTransition>
               <CircuitsArchive />
             </RouteShell>
           }
@@ -104,7 +104,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/standings"
           element={
-            <RouteShell fallbackTitle="Standings Vault Fault" loadingLabel="SYNCING LIVE STANDINGS...">
+            <RouteShell key="standings" fallbackTitle="Standings Vault Fault" loadingLabel="SYNCING LIVE STANDINGS...">
               <LiveStandings />
             </RouteShell>
           }
@@ -117,7 +117,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/telemetry/:slug?"
           element={
-            <RouteShell fallbackTitle="Telemetry Replay Fault" loadingLabel="STREAMING 3D GHOST TELEMETRY..." disableTransition>
+            <RouteShell key="telemetry" fallbackTitle="Telemetry Replay Fault" loadingLabel="STREAMING 3D GHOST TELEMETRY..." disableTransition>
               <TelemetryHub />
             </RouteShell>
           }
@@ -125,7 +125,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/pitwall"
           element={
-            <RouteShell fallbackTitle="Pit-Wall Strategy Fault" loadingLabel="PREPARING STRATEGY SIMULATOR...">
+            <RouteShell key="pitwall" fallbackTitle="Pit-Wall Strategy Fault" loadingLabel="PREPARING STRATEGY SIMULATOR...">
               <PitWallStrategy />
             </RouteShell>
           }
@@ -136,7 +136,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/lab/:teamId?"
         element={
-          <RouteShell fallbackTitle="3D Vehicle Lab Fault" loadingLabel="INITIALIZING 3D LAB CAD SHADERS..." disableTransition>
+          <RouteShell key="lab" fallbackTitle="3D Vehicle Lab Fault" loadingLabel="INITIALIZING 3D LAB CAD SHADERS..." disableTransition>
             <CarsArchive />
           </RouteShell>
         }
@@ -148,7 +148,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/historian"
         element={
-          <RouteShell fallbackTitle="AI Race Historian Fault" loadingLabel="INITIALIZING F1DB SQL ENGINE...">
+          <RouteShell key="historian" fallbackTitle="AI Race Historian Fault" loadingLabel="INITIALIZING F1DB SQL ENGINE...">
             <RaceHistorian />
           </RouteShell>
         }
@@ -158,7 +158,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/docs"
         element={
-          <RouteShell fallbackTitle="System Architecture Fault" loadingLabel="INITIALIZING ARCHITECTURE EXPLORER...">
+          <RouteShell key="docs" fallbackTitle="System Architecture Fault" loadingLabel="INITIALIZING ARCHITECTURE EXPLORER...">
             <ArchitectureExplorer />
           </RouteShell>
         }
@@ -168,7 +168,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="*"
         element={
-          <RouteShell fallbackTitle="Page Not Found">
+          <RouteShell key="notfound" fallbackTitle="Page Not Found">
             <NotFound />
           </RouteShell>
         }

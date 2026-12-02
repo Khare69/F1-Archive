@@ -26,7 +26,8 @@ async function runETL() {
     const extraction = await extractF1Datasets(CACHE_DIR);
 
     // Stage 2: Elevation Service
-    const elevationService = new ElevationService(CACHE_DIR);
+    const skipElevationFetch = process.argv.includes('--skip-elevation-fetch');
+    const elevationService = new ElevationService(CACHE_DIR, { skipNetwork: skipElevationFetch });
 
     // Stage 3: Transformation
     const transformed = await transformF1Data(

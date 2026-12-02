@@ -9,6 +9,11 @@ interface CarSpecPanelProps {
 }
 
 export const CarSpecPanel: React.FC<CarSpecPanelProps> = ({ eraSpec, selectedTeam }) => {
+  const activeCarName =
+    eraSpec.id === '2026_active_aero'
+      ? selectedTeam.carName2026 ?? '2026 Regulation Spec'
+      : selectedTeam.carName;
+
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-white/10 bg-[#11151E] p-4 text-white shadow-xl">
       {/* Era Header */}
@@ -132,7 +137,7 @@ export const CarSpecPanel: React.FC<CarSpecPanelProps> = ({ eraSpec, selectedTea
             style={{ backgroundColor: selectedTeam.color }}
           />
           <span className="text-white font-bold">{selectedTeam.name}</span>
-          <span>({selectedTeam.carName})</span>
+          <span>({activeCarName})</span>
         </div>
         <span className="text-[10px] text-neutral-500 uppercase">
           {selectedTeam.base}

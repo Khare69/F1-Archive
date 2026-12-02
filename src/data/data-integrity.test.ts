@@ -39,6 +39,8 @@ describe('F1DB Historical Data Integrity & Invariants', () => {
       const senna = getDriverById('SEN') || getDriverById('ayrton-senna');
       expect(senna).toBeDefined();
       expect(senna?.championships).toBe(3);
+      expect(senna?.country).toBe('Brazil');
+      expect(senna?.country).not.toBe('International');
     });
 
     it('should verify the 1950 inaugural champion was Nino Farina with no constructors championship', () => {
@@ -62,6 +64,8 @@ describe('F1DB Historical Data Integrity & Invariants', () => {
       expect(hamilton).toBeDefined();
       expect(hamilton?.championships).toBeGreaterThanOrEqual(7);
       expect(hamilton?.wins).toBeGreaterThanOrEqual(100);
+      expect(hamilton?.country).toBe('United Kingdom');
+      expect(hamilton?.country).not.toBe('International');
     });
 
     it('should assert Max Verstappen has at least 4 World Championships and >= 60 wins', () => {
@@ -69,6 +73,8 @@ describe('F1DB Historical Data Integrity & Invariants', () => {
       expect(verstappen).toBeDefined();
       expect(verstappen?.championships).toBeGreaterThanOrEqual(4);
       expect(verstappen?.wins).toBeGreaterThanOrEqual(60);
+      expect(verstappen?.country).toBe('Netherlands');
+      expect(verstappen?.country).not.toBe('International');
     });
 
     it('should assert Fernando Alonso has at least 2 World Championships and >= 30 wins', () => {
@@ -166,6 +172,10 @@ describe('F1DB Historical Data Integrity & Invariants', () => {
       expect(madrid).toBeDefined();
       expect(madrid?.country).toBe('Spain');
       expect(madrid?.firstGP).toBe(2026);
+
+      const adelaide = getCircuitById('adelaide');
+      expect(adelaide).toBeDefined();
+      expect(adelaide?.firstGP).toBe(1985);
     });
 
     it('should ensure all circuits have non-empty 3D coordinates in lazy-loaded files with no identical start/end kinks', () => {

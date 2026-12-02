@@ -952,4 +952,76 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('Audit Verification: single <main> landmark, opaque nav dropdown, 3D pin bounds, real nationalities, and 2026 lab spec', async ({ page }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 1. Archive dropdown has non-transparent computed backgroundColor & navbar spacing is clean
+    await page.goto('/');
+    await expect(page.locator('#main-content')).toBeVisible();
+    const archiveMenuTrigger = page.getByRole('button', { name: 'Archive sub-menu' });
+    await archiveMenuTrigger.click();
+    const dropdownContent = page.locator('[role="menu"]').first();
+    await expect(dropdownContent).toBeVisible();
+    const dropdownBg = await dropdownContent.evaluate((el) => window.getComputedStyle(el).backgroundColor);
+    expect(dropdownBg).not.toBe('rgba(0, 0, 0, 0)');
+    expect(dropdownBg).not.toBe('transparent');
+    await page.keyboard.press('Escape');
+
+    // 2. Single <main> landmark count === 1 across /, /drivers, /circuits/silverstone, /historian, /lab
+    for (const route of ['/', '/drivers', '/circuits/silverstone', '/historian', '/lab']) {
+      await page.goto(route);
+      await expect(page.locator('#main-content')).toBeVisible({ timeout: 15000 });
+      const mainCount = await page.locator('main').count();
+      expect(mainCount, `Expected strictly 1 <main> on ${route}`).toBe(1);
+    }
+
+    // 3. /circuits/silverstone: zero duplicate-key console errors & compact 3D corner pins that do not overlap top nav
+    await page.goto('/circuits/silverstone');
+    await expect(page.locator('.circuits-archive-page canvas')).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(300);
+
+    const duplicateKeyErrors = consoleErrors.filter((text) => text.includes('two children with the same key'));
+    expect(duplicateKeyErrors).toEqual([]);
+
+    const headerBox = await page.locator('header').first().boundingBox();
+    const pinLocator = page.locator('[data-testid^="corner-pin-"]');
+    const pinCount = await pinLocator.count();
+    expect(pinCount).toBeGreaterThan(0);
+    for (let i = 0; i < Math.min(pinCount, 10); i++) {
+      const box = await pinLocator.nth(i).boundingBox();
+      if (box) {
+        expect(box.width).toBeLessThanOrEqual(64);
+        if (headerBox) {
+          expect(box.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1);
+        }
+      }
+    }
+
+    // 4. /drivers displays real country names (not International)
+    await page.goto('/drivers/HAM');
+    await expect(page.locator('h1')).toContainText('Lewis Hamilton');
+    await expect(page.locator('.drivers-archive-page')).toContainText(/UNITED KINGDOM/i);
+    await expect(page.locator('.drivers-archive-page')).not.toContainText(/INTERNATIONAL/i);
+
+    // 5. /lab has no duplicate Lotus option and no SF-24 under 2026_active_aero
+    await page.goto('/lab/ferrari?era=2026_active_aero');
+    await expect(page.locator('h1')).toContainText('Scuderia Ferrari');
+    const lotusCount = await page.locator('button[aria-label="Select Lotus"]').count();
+    expect(lotusCount).toBeLessThanOrEqual(1);
+    const labBodyText = await page.locator('#main-content').innerText();
+    expect(labBodyText).not.toContain('SF-24');
+    expect(labBodyText).toContain('2026 Regulation Spec');
+
+    expect(pageErrors).toEqual([]);
+  });
 });

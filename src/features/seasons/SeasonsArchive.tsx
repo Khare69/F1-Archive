@@ -194,7 +194,7 @@ export const SeasonsArchive: React.FC = () => {
         </aside>
 
         {/* Main Content Area */}
-        <main className="w-full min-w-0 space-y-6">
+        <section aria-label="Season overview and records" className="w-full min-w-0 space-y-6">
           {/* Interactive Championship Timeline */}
           <section className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 space-y-3">
             <div className="flex justify-between items-center text-xs font-telemetry text-slate-400 border-b border-slate-800/80 pb-2">
@@ -452,7 +452,7 @@ export const SeasonsArchive: React.FC = () => {
               </div>
             </>
           )}
-        </main>
+        </section>
       </div>
     </div>
   );

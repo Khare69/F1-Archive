@@ -66,7 +66,7 @@ export const ArchitectureExplorer: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0B0E14] text-[#F4F6FA] pb-16 font-sans">
-      <div className="max-w-7xl mx-auto px-4 pt-6">
+      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-6">
         <header className="p-6 rounded-[4px] bg-[#11151E] border border-white/8 mb-6">
           <div className="flex items-center gap-2 mb-2 font-mono text-[11px] text-neutral-400">
             <span className="w-2 h-2 rounded-full bg-crimson animate-pulse" />

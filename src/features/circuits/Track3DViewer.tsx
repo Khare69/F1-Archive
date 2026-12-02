@@ -170,8 +170,8 @@ const ProceduralTrackScene: React.FC<{
       )}
 
       {/* 7. Start / Finish Checkered Indicator Pill */}
-      <Html position={[sfPoint.x, sfPoint.y + 0.5, sfPoint.z]} center distanceFactor={24}>
-        <div className="px-2 py-0.5 bg-red-600/90 text-white font-mono text-[9px] font-bold tracking-wider rounded border border-white/40 shadow-lg whitespace-nowrap pointer-events-none">
+      <Html position={[sfPoint.x, sfPoint.y + 0.5, sfPoint.z]} center zIndexRange={[10, 0]}>
+        <div className="px-1.5 py-0.5 bg-red-600/90 text-white font-telemetry text-[10px] leading-none font-bold tracking-wider rounded border border-white/40 shadow-lg whitespace-nowrap pointer-events-none">
           🏁 START / FINISH
         </div>
       </Html>
@@ -190,7 +190,7 @@ const ProceduralTrackScene: React.FC<{
             key={`marker-${corner.number}`}
             position={[apexPos.x, apexPos.y + 0.45, apexPos.z]}
             center
-            distanceFactor={22}
+            zIndexRange={[10, 0]}
           >
             <button
               type="button"
@@ -199,11 +199,12 @@ const ProceduralTrackScene: React.FC<{
                 onSelectCorner?.(corner.number);
                 invalidate();
               }}
-              className={`flex items-center justify-center w-6 h-6 rounded-full font-mono text-[10px] font-bold border transition-transform ${
+              data-testid={`corner-pin-${corner.number}`}
+              className={`inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] leading-none font-telemetry font-bold whitespace-nowrap border transition-transform ${
                 isSelected
-                  ? 'bg-[#E10600] text-white border-white scale-125 shadow-[0_0_12px_rgba(225,6,0,0.8)]'
+                  ? 'bg-[#E10600] text-white border-white scale-110 shadow-[0_0_12px_rgba(225,6,0,0.8)]'
                   : matchesFilter
-                  ? 'bg-[#0F141F]/90 text-slate-200 border-white/30 hover:scale-110 hover:border-white'
+                  ? 'bg-[#0F141F]/90 text-slate-200 border-white/30 hover:scale-105 hover:border-white'
                   : 'bg-[#0F141F]/40 text-slate-500 border-white/10 opacity-30 pointer-events-none'
               }`}
               title={`Turn ${corner.number}: ${corner.name}`}
@@ -403,7 +404,7 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
   }, [geometries]);
 
   return (
-    <div className="relative flex flex-col w-full bg-[#0B0E14] border border-white/10 rounded-lg overflow-hidden select-none">
+    <div className="relative isolate flex flex-col w-full bg-[#0B0E14] border border-white/10 rounded-lg overflow-hidden select-none">
       {/* 2D SVG Mode Viewport (zero WebGL canvas mounted) */}
       {activeViewMode === '2d' ? (
         <Track2DMap
@@ -418,7 +419,7 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
         />
       ) : (
         /* 3D Elevation Mode Viewport */
-        <div className="relative w-full h-[540px] bg-[#090B10]">
+        <div className="relative overflow-hidden isolate w-full h-[540px] bg-[#090B10]">
           {isContextLost ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090B10] p-6 text-center z-30" role="alert">
               <span className="text-3xl mb-2">⚠️</span>

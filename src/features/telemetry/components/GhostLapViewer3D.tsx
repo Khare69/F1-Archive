@@ -198,10 +198,10 @@ const CornerPins: React.FC<{
   return (
     <>
       {markers.map((m) => (
-        <Html key={m.number} position={m.position} center distanceFactor={24}>
+        <Html key={m.number} position={m.position} center zIndexRange={[10, 0]}>
           <div
             title={`Turn ${m.number}: ${m.name}`}
-            className="pointer-events-none select-none rounded border border-white/20 bg-[#05070c]/85 px-1.5 py-0.5 font-mono text-[9px] font-bold text-slate-200 whitespace-nowrap shadow"
+            className="pointer-events-none select-none rounded border border-white/20 bg-[#05070c]/85 px-1.5 py-0.5 font-mono text-[9px] leading-none font-bold text-slate-200 whitespace-nowrap shadow"
           >
             T{m.number}
           </div>
@@ -472,7 +472,7 @@ const GhostCarsAndCamera: React.FC<{
           <boxGeometry args={[0.42, 0.05, 0.08]} />
           <meshStandardMaterial ref={drsMatARef} color="#10B981" emissive="#10B981" emissiveIntensity={0.15} />
         </mesh>
-        <Html position={[0, 0.9, 0]} center distanceFactor={18}>
+        <Html position={[0, 0.9, 0]} center zIndexRange={[10, 0]}>
           <div
             className="rounded border bg-[#05070c]/90 px-2 py-0.5 font-mono text-[10px] font-bold text-white whitespace-nowrap shadow-md"
             style={{ borderColor: colorAHex, boxShadow: `0 0 10px ${colorAHex}88` }}
@@ -500,7 +500,7 @@ const GhostCarsAndCamera: React.FC<{
           <boxGeometry args={[0.42, 0.05, 0.08]} />
           <meshStandardMaterial ref={drsMatBRef} color="#10B981" emissive="#10B981" emissiveIntensity={0.15} />
         </mesh>
-        <Html position={[0, 0.9, 0]} center distanceFactor={18}>
+        <Html position={[0, 0.9, 0]} center zIndexRange={[10, 0]}>
           <div
             className="rounded border bg-[#05070c]/90 px-2 py-0.5 font-mono text-[10px] font-bold text-white whitespace-nowrap shadow-md"
             style={{ borderColor: colorBHex, boxShadow: `0 0 10px ${colorBHex}88` }}
@@ -511,7 +511,7 @@ const GhostCarsAndCamera: React.FC<{
       </group>
 
       {/* Floating Delta Badge */}
-      <Html position={[0, 4.0, 0]} center distanceFactor={25}>
+      <Html position={[0, 4.0, 0]} center zIndexRange={[10, 0]}>
         <div
           ref={deltaBadgeRef}
           className="rounded-md border border-white/15 bg-[#05070c]/95 px-3 py-1 font-mono text-xs font-bold tracking-wider whitespace-nowrap shadow-xl"
@@ -619,7 +619,7 @@ export const GhostLapViewer3D: React.FC<GhostLapViewer3DProps> = ({
       </div>
 
       {/* Three.js Canvas with Demand Frameloop */}
-      <div className="relative w-full h-[480px] rounded overflow-hidden bg-gradient-to-b from-[#0c121e] to-[#05070c]">
+      <div className="relative isolate w-full h-[480px] rounded overflow-hidden bg-gradient-to-b from-[#0c121e] to-[#05070c]">
         <CanvasErrorBoundary fallbackTitle="Ghost Lap 3D Viewport Fault" onReset={handleResetCamera}>
           <Canvas
             dpr={[1, 2]}

@@ -96,6 +96,9 @@ export interface Circuit {
   racesWithRecordedPole?: number;
   pastWinners?: Array<{
     year: number;
+    round?: number;
+    raceName?: string | null;
+    driverId?: string;
     driverName: string;
     constructorName: string;
     gridPosition: number | null;
