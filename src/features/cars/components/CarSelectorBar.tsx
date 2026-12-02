@@ -18,6 +18,33 @@ export const CarSelectorBar: React.FC<CarSelectorBarProps> = ({
   onSelectEra,
   onSelectTeam,
 }) => {
+  const activeCarName =
+    currentEra === '2026_active_aero'
+      ? selectedTeam.carName2026 ?? '2026 Regulation Spec'
+      : selectedTeam.carName;
+
+  const deduplicatedTeams = React.useMemo(() => {
+    const byName = new Map<string, Team>();
+    for (const t of teams) {
+      const key = t.name.trim().toLowerCase();
+      const existing = byName.get(key);
+      if (!existing) {
+        byName.set(key, t);
+        continue;
+      }
+      const preferNew =
+        t.id === selectedTeam.id ||
+        (existing.id !== selectedTeam.id &&
+          ((t.isActive2026 ? 1 : 0) > (existing.isActive2026 ? 1 : 0) ||
+            (t.championships ?? 0) > (existing.championships ?? 0) ||
+            (t.isLegendary && !existing.isLegendary)));
+      if (preferNew) {
+        byName.set(key, t);
+      }
+    }
+    return Array.from(byName.values());
+  }, [teams, selectedTeam.id]);
+
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-white/10 bg-[#11151E] p-4 text-white shadow-xl">
       {/* Era Selection Row */}
@@ -64,12 +91,12 @@ export const CarSelectorBar: React.FC<CarSelectorBarProps> = ({
             SELECT CONSTRUCTOR LIVERY:
           </span>
           <span className="font-mono text-[10px] text-neutral-400">
-            {selectedTeam.carName}
+            {activeCarName}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          {teams.map((t) => {
+          {deduplicatedTeams.map((t) => {
             const isSelected = t.id === selectedTeam.id;
             return (
               <button

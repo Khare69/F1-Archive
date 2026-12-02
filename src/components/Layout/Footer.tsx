@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 export const Footer: React.FC = () => {
   return (
     <footer className="f1-footer">
-      <div className="footer-content">
+      <div className="footer-content w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
         <div className="footer-brand">
           <span className="headline">F1 // ARCHIVE</span>
           <span className="telemetry">V1.0 // TELEMETRY ENGINE</span>

@@ -45,6 +45,30 @@ const FALLBACK_OVAL_COORDS: [number, number, number][] = [
 const ALLOWED_SPEED_STRINGS = ['0.25', '0.5', '1', '1.5', '2', '4'] as const;
 type SpeedLiteral = (typeof ALLOWED_SPEED_STRINGS)[number];
 
+const SHORT_CIRCUIT_LABELS: Record<string, string> = {
+  silverstone: 'Silverstone',
+  monaco: 'Monaco',
+  'spa-francorchamps': 'Spa',
+  monza: 'Monza',
+  interlagos: 'Interlagos',
+  madring: 'Madrid 2026',
+  madrid: 'Madrid 2026',
+  austin: 'Austin',
+  'mexico-city': 'Mexico City',
+};
+
+function formatShortCircuitLabel(circuitId: string, circuitName: string): string {
+  const mapped = SHORT_CIRCUIT_LABELS[circuitId.toLowerCase()];
+  if (mapped) return mapped;
+  return circuitName
+    .replace(
+      /^(Autódromo Nazionale|Autodromo Nazionale|Autódromo José Carlos Pace|Autódromo de|Autódromo|Circuit de la|Circuit de|Circuit of the|Circuito de)\s+/i,
+      ''
+    )
+    .replace(/\s+(International\s+Circuit|Street\s+Circuit|Circuit)$/i, '')
+    .trim();
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || !(target instanceof HTMLElement)) return false;
   return (
@@ -303,8 +327,8 @@ export const TelemetryHub: React.FC = () => {
   const colorB = customColors.b || activeShowdown?.driverB.teamColor || '#3671C6';
 
   return (
-    <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#090B10] px-4 py-6 sm:px-6 lg:px-8 text-white">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-6">
+    <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#090B10] py-6 text-white">
+      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 flex flex-col gap-6">
         {/* Top Header & Feed Status */}
         <section className="flex flex-col gap-3 rounded-lg border border-white/10 bg-[#11151E]/95 p-5 backdrop-blur-md shadow-2xl">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -406,8 +430,8 @@ export const TelemetryHub: React.FC = () => {
                       style={{ backgroundColor: item.driverAColor }}
                     />
                     <span>{item.driverACode} vs {item.driverBCode}</span>
-                    <span className="text-[10px] text-neutral-500">
-                      {item.circuitName.split(' ')[0]}
+                    <span className="text-[10px] text-neutral-400">
+                      {formatShortCircuitLabel(item.circuitId, item.circuitName)}
                     </span>
                     {item.provenance === 'experimental_simulation' && <ExperimentalBadge compact />}
                   </button>
@@ -541,6 +565,7 @@ export const TelemetryHub: React.FC = () => {
                   <StrategyAnalytics
                     strategyData={strategyData}
                     circuitName={activeShowdown.circuitName}
+                    showdown={activeShowdown}
                   />
                 ) : (
                   <div className="flex h-48 w-full items-center justify-center rounded border border-white/5 bg-[#11151E] text-xs font-mono text-[#8494AB]">

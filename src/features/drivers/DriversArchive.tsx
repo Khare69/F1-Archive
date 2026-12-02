@@ -15,6 +15,7 @@ import { StatCard } from '../../components/StatCard/StatCard';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { TelemetryDataTable } from '../../components/ui/TelemetryDataTable';
 import { CopyShareLinkButton } from '../../components/ui/CopyShareLinkButton';
+import { ensureReadableTextColor } from '../../utils/colorContrast';
 
 export const DriversArchive: React.FC = () => {
   const { driverId } = useParams<{ driverId?: string }>();
@@ -117,6 +118,7 @@ export const DriversArchive: React.FC = () => {
 
   const driverTeam = getTeamById(selectedDriver.teamId);
   const teamColor = driverTeam?.color || '#00D2FF';
+  const readableTeamColor = ensureReadableTextColor(teamColor);
   const titlesWon = getSeasonsWonByDriver(selectedDriver.id);
 
   const handleSelectDriver = (id: string) => {
@@ -148,7 +150,7 @@ export const DriversArchive: React.FC = () => {
           return (
             <span
               className="font-telemetry font-bold text-xs"
-              style={{ color: t?.color || '#00D2FF' }}
+              style={{ color: ensureReadableTextColor(t?.color || '#00D2FF') }}
             >
               {d.number ? `#${d.number}` : d.code || '—'}
             </span>
@@ -298,7 +300,7 @@ export const DriversArchive: React.FC = () => {
         </aside>
 
         {/* Main Content Area */}
-        <main className="w-full min-w-0 space-y-6">
+        <section aria-label="Driver profile and career telemetry" className="w-full min-w-0 space-y-6">
           {/* Driver Hero Panel */}
           <div
             className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-6 relative overflow-hidden"
@@ -321,7 +323,7 @@ export const DriversArchive: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-4">
-                  <span className="text-4xl font-black font-telemetry" style={{ color: teamColor }}>
+                  <span className="text-4xl font-black font-telemetry" style={{ color: readableTeamColor }}>
                     {selectedDriver.number ? `#${selectedDriver.number}` : selectedDriver.code || '—'}
                   </span>
                   <div>
@@ -332,7 +334,7 @@ export const DriversArchive: React.FC = () => {
                       <Link
                         to={`/teams/${driverTeam.id}`}
                         className="inline-flex items-center gap-1.5 font-telemetry text-xs font-bold tracking-wider mt-1 hover:underline"
-                        style={{ color: teamColor }}
+                        style={{ color: readableTeamColor }}
                       >
                         <span className="w-2 h-2 rounded-full" style={{ backgroundColor: teamColor }} />
                         <span>{driverTeam.name.toUpperCase()}</span>
@@ -355,7 +357,7 @@ export const DriversArchive: React.FC = () => {
                     label="VICTORIES"
                     value={selectedDriver.wins}
                     subtext="Grand Prix Wins"
-                    accentColor={teamColor}
+                    accentColor={readableTeamColor}
                   />
                   <StatCard
                     label="PODIUMS"
@@ -455,7 +457,7 @@ export const DriversArchive: React.FC = () => {
               )}
             </div>
           </section>
-        </main>
+        </section>
       </div>
     </div>
   );

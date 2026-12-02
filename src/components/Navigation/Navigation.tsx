@@ -68,7 +68,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
 
   return (
     <header className="sticky top-0 z-40 h-14 bg-canvas/90 backdrop-blur-md border-b border-white/10">
-      <div className="max-w-[1440px] mx-auto h-full px-4 flex items-center justify-between gap-2 lg:gap-4">
+      <div className="w-full max-w-[1920px] mx-auto h-full px-4 sm:px-6 lg:px-8 xl:px-10 flex items-center justify-between gap-2 lg:gap-4">
         {/* Brand */}
         <Link
           to="/"
@@ -146,7 +146,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="start"
-                className="w-48 bg-surface-elevated border-white/10"
+                className="w-48 bg-[#11151E] text-[#F4F6FA] border border-white/15 shadow-2xl shadow-black/80 z-[100]"
               >
                 <DropdownMenuItem asChild>
                   <Link to="/standings">Standings</Link>
@@ -182,7 +182,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
                   : 'text-neutral-400 hover:text-white'
               }`}
             >
-              Telemetry<span className="hidden xl:inline">{' '}&amp; Strategy</span>
+              Telemetry <span className="hidden xl:inline">&amp; Strategy</span>
               {telemetryActive && (
                 <motion.div
                   layoutId={shouldReduceMotion ? undefined : 'active-hub-indicator'}
@@ -203,7 +203,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="start"
-                className="w-52 bg-surface-elevated border-white/10"
+                className="w-52 bg-[#11151E] text-[#F4F6FA] border border-white/15 shadow-2xl shadow-black/80 z-[100]"
               >
                 <DropdownMenuItem asChild>
                   <Link to="/telemetry">Telemetry Ghost Replay</Link>
@@ -317,7 +317,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
           {onOpenSearch && (
             <button
               type="button"
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-surface/80 hover:bg-surface-elevated border border-white/10 hover:border-white/20 text-xs text-neutral-300 font-mono whitespace-nowrap shrink-0 transition-colors"
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#11151E] hover:bg-[#181D28] border border-white/10 hover:border-white/20 text-xs text-neutral-300 font-mono whitespace-nowrap shrink-0 transition-colors"
               onClick={onOpenSearch}
               aria-label="Search database (Ctrl+K)"
               title="Search Archive (Ctrl+K)"
@@ -362,7 +362,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-x-0 top-14 bg-surface/98 border-b border-white/10 backdrop-blur-xl p-4 flex flex-col gap-3 shadow-2xl z-50">
+        <div className="md:hidden fixed inset-x-0 top-14 bg-[#11151E] border-b border-white/10 backdrop-blur-xl p-4 flex flex-col gap-3 shadow-2xl z-50">
           <div className="flex items-center justify-between pb-2 border-b border-white/10">
             <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
               Depth Mode

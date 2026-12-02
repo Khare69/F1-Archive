@@ -32,7 +32,6 @@ export const CarHotspotPins: React.FC<CarHotspotPinsProps> = ({
             key={hotspot.id}
             position={hotspot.position}
             center
-            distanceFactor={7}
             zIndexRange={[10, 0]}
           >
             <button

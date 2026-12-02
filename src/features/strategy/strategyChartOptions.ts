@@ -1,6 +1,7 @@
 import type { ECOption } from '../../components/charts/echartsCore';
 import { F1_CHART_THEME } from '../../components/charts/f1ChartTheme';
 import type { StrategySimulationResult } from './strategyMath';
+import { ensureReadableTextColor } from '../../utils/colorContrast';
 
 /**
  * 1. Lap-by-Lap Stint Pace Chart (ECharts Line Series with Pit-Stop Markers)
@@ -89,7 +90,7 @@ export function buildStintPaceOptions(result: StrategySimulationResult): ECOptio
         const title = `<div style="font-weight:700;margin-bottom:4px;color:#F4F6FA;border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:2px;">Lap ${first.axisValueLabel || ''}</div>`;
         const rows = (params as Array<{ seriesName: string; value: number; color: string }>).map((p) => {
           return `<div style="display:flex;justify-content:space-between;gap:12px;font-size:11px;line-height:1.5;">
-            <span style="color:${p.color};font-weight:600;">● ${p.seriesName}</span>
+            <span style="color:${ensureReadableTextColor(p.color)};font-weight:600;">● ${p.seriesName}</span>
             <span style="font-family:'JetBrains Mono Variable',monospace;color:#F4F6FA;">${Number(p.value).toFixed(3)}s</span>
           </div>`;
         });

@@ -293,7 +293,7 @@ export const RaceHistorian: React.FC = () => {
   });
 
   return (
-    <div className="historian-page-root flex flex-col gap-6 p-4 sm:p-6 max-w-[1440px] mx-auto w-full min-w-0 text-white">
+    <div className="historian-page-root flex flex-col gap-6 py-6 w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 min-w-0 text-white">
       {/* Page Header */}
       <header className="historian-header flex flex-col gap-5 p-6 bg-[#11151E] border border-white/10 rounded-lg relative shadow-xl">
         <div className="historian-title-row flex justify-between items-start flex-wrap gap-4">
@@ -424,7 +424,8 @@ export const RaceHistorian: React.FC = () => {
       </header>
 
       {/* Main Content Area: Full-Width Results by default in Learn/Pro, Dual-Pane in Dev or when SQL expanded */}
-      <main
+      <section
+        aria-label="Historian query workspace"
         className={`historian-lab-grid grid grid-cols-1 gap-6 items-start w-full min-w-0 ${
           showSqlEditor ? 'lg:grid-cols-2' : ''
         }`}
@@ -730,7 +731,7 @@ export const RaceHistorian: React.FC = () => {
             )}
           </div>
         </section>
-      </main>
+      </section>
     </div>
   );
 };

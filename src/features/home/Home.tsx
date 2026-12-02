@@ -24,7 +24,7 @@ export const Home: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0B0E14] text-[#F4F6FA] pb-16 font-sans">
-      <div className="max-w-7xl mx-auto px-4 pt-6">
+      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-6">
         {/* Season Pulse Hero (I-02) */}
         <section className="p-6 rounded-[4px] bg-[#11151E] border border-white/8 relative overflow-hidden mb-6">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-4">
@@ -200,20 +200,20 @@ export const Home: React.FC = () => {
                   {topDrivers.map((entry, idx) => (
                     <div
                       key={entry.driverId}
-                      className="flex items-center justify-between px-2 py-1.5 rounded-[3px] bg-[#181D28] border border-white/4 hover:border-white/10 transition-colors"
+                      className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[3px] bg-[#181D28] border border-white/4 hover:border-white/10 transition-colors"
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="w-4 text-[10px] text-neutral-500 font-bold">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <span className="w-4 shrink-0 text-[10px] text-neutral-500 font-bold">
                           {entry.position || idx + 1}
                         </span>
-                        <span className="text-[11px] font-bold text-white">
+                        <span className="text-[11px] font-bold text-white shrink-0">
                           {entry.driverCode || entry.driverName.slice(0, 3).toUpperCase()}
                         </span>
-                        <span className="text-neutral-400 text-[11px] truncate max-w-[120px]">
+                        <span className="text-neutral-400 text-[11px] truncate">
                           {entry.driverName}
                         </span>
                       </div>
-                      <span className="text-neutral-200 font-bold tabular-nums">
+                      <span className="text-neutral-200 font-bold tabular-nums shrink-0">
                         {entry.points} <span className="text-[9px] text-neutral-500 font-normal">PTS</span>
                       </span>
                     </div>

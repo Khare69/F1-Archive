@@ -6,6 +6,7 @@ import {
   computeComparisonRows,
   type ComparisonMetricRow
 } from './comparisonMetrics';
+import { ensureReadableTextColor } from '../../../utils/colorContrast';
 
 export interface ComparisonStatTableProps {
   driverA: ComparableDriver;
@@ -27,6 +28,8 @@ export const ComparisonStatTable: React.FC<ComparisonStatTableProps> = ({
   mode
 }) => {
   const rows: ComparisonMetricRow[] = computeComparisonRows(driverA, driverB, mode);
+  const readableColorA = ensureReadableTextColor(colorA);
+  const readableColorB = ensureReadableTextColor(colorB);
 
   return (
     <div className="space-y-6">
@@ -39,7 +42,7 @@ export const ComparisonStatTable: React.FC<ComparisonStatTableProps> = ({
         >
           <div className="flex justify-between items-start gap-4">
             <div>
-              <span className="font-telemetry text-2xl font-black tracking-wider block" style={{ color: colorA }}>
+              <span className="font-telemetry text-2xl font-black tracking-wider block" style={{ color: readableColorA }}>
                 {driverA.number ? `#${driverA.number}` : driverA.code || '—'}
               </span>
               <h2 className="text-2xl font-black text-slate-100 tracking-tight mt-1">{driverA.name}</h2>
@@ -47,7 +50,7 @@ export const ComparisonStatTable: React.FC<ComparisonStatTableProps> = ({
                 <Link
                   to={`/teams/${teamA.id}`}
                   className="font-telemetry text-xs tracking-wider inline-flex items-center gap-1 mt-1 hover:underline"
-                  style={{ color: colorA }}
+                  style={{ color: readableColorA }}
                 >
                   <span>{teamA.name.toUpperCase()}</span>
                   <span>→</span>
@@ -88,7 +91,7 @@ export const ComparisonStatTable: React.FC<ComparisonStatTableProps> = ({
         >
           <div className="flex justify-between items-start gap-4">
             <div>
-              <span className="font-telemetry text-2xl font-black tracking-wider block" style={{ color: colorB }}>
+              <span className="font-telemetry text-2xl font-black tracking-wider block" style={{ color: readableColorB }}>
                 {driverB.number ? `#${driverB.number}` : driverB.code || '—'}
               </span>
               <h2 className="text-2xl font-black text-slate-100 tracking-tight mt-1">{driverB.name}</h2>
@@ -96,7 +99,7 @@ export const ComparisonStatTable: React.FC<ComparisonStatTableProps> = ({
                 <Link
                   to={`/teams/${teamB.id}`}
                   className="font-telemetry text-xs tracking-wider inline-flex items-center gap-1 mt-1 hover:underline"
-                  style={{ color: colorB }}
+                  style={{ color: readableColorB }}
                 >
                   <span>{teamB.name.toUpperCase()}</span>
                   <span>→</span>
@@ -154,7 +157,7 @@ export const ComparisonStatTable: React.FC<ComparisonStatTableProps> = ({
                 <div className="flex items-center justify-between text-xs font-telemetry">
                   <span
                     className={`font-bold tabular-nums text-sm ${isLeftWin ? 'text-amber-400' : 'text-slate-300'}`}
-                    style={!isLeftWin ? { color: colorA } : undefined}
+                    style={!isLeftWin ? { color: readableColorA } : undefined}
                   >
                     {row.leftFormatted} {isLeftWin && '▲'}
                   </span>
@@ -163,7 +166,7 @@ export const ComparisonStatTable: React.FC<ComparisonStatTableProps> = ({
                   </span>
                   <span
                     className={`font-bold tabular-nums text-sm ${isRightWin ? 'text-amber-400' : 'text-slate-300'}`}
-                    style={!isRightWin ? { color: colorB } : undefined}
+                    style={!isRightWin ? { color: readableColorB } : undefined}
                   >
                     {isRightWin && '▲'} {row.rightFormatted}
                   </span>

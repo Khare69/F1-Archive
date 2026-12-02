@@ -34,8 +34,8 @@ export const PitWallStrategy: React.FC = () => {
     result.strategies.find((s) => s.id === result.winningStrategyId) || result.strategies[0];
 
   return (
-    <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#090B10] px-4 py-6 sm:px-6 lg:px-8 text-white">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-6">
+    <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#090B10] py-6 text-white">
+      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 flex flex-col gap-6">
         {/* Header Bar */}
         <section className="flex flex-col gap-3 rounded-lg border border-white/10 bg-[#11151E] p-5 shadow-2xl">
           <div className="flex flex-wrap items-center justify-between gap-3">

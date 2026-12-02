@@ -1,31 +1,62 @@
-import React, { useState, useMemo } from 'react';
-import type { StrategySessionData, DriverStintSummary } from '../../../types/telemetry';
+import React, { useState, useMemo, useEffect } from 'react';
+import type { StrategySessionData, DriverStintSummary, TelemetryShowdown } from '../../../types/telemetry';
 import { filterGreenFlagLaps, calculateTyreDegradationSlope } from '../telemetryMath';
+import { ensureReadableTextColor } from '../../../utils/colorContrast';
 
 interface StrategyAnalyticsProps {
   strategyData: StrategySessionData;
   circuitName: string;
+  showdown?: TelemetryShowdown;
 }
 
 export const StrategyAnalytics: React.FC<StrategyAnalyticsProps> = ({
   strategyData,
   circuitName,
+  showdown,
 }) => {
   const [isFuelCorrected, setIsFuelCorrected] = useState<boolean>(true);
   const [selectedDriverCode, setSelectedDriverCode] = useState<string>('ALL');
   const [pitLossSeconds, setPitLossSeconds] = useState<number>(21.5);
 
+  useEffect(() => {
+    setSelectedDriverCode('ALL');
+  }, [showdown?.slug, circuitName]);
+
+  const normalizedStints: DriverStintSummary[] = useMemo(() => {
+    if (!showdown) return strategyData.stints;
+
+    const rawCodes = Array.from(new Set(strategyData.stints.map((s) => s.driverCode)));
+    const hasShowdownDrivers =
+      rawCodes.includes(showdown.driverA.driverCode) ||
+      rawCodes.includes(showdown.driverB.driverCode);
+
+    if (hasShowdownDrivers) {
+      return strategyData.stints;
+    }
+
+    const slotA = rawCodes[0];
+    return strategyData.stints.map((s) => {
+      const targetDriver = s.driverCode === slotA ? showdown.driverA : showdown.driverB;
+      return {
+        ...s,
+        driverCode: targetDriver.driverCode,
+        driverName: targetDriver.driverName,
+        teamColor: targetDriver.teamColor,
+      };
+    });
+  }, [strategyData.stints, showdown]);
+
   const driversList = useMemo(() => {
     const set = new Set<string>();
-    strategyData.stints.forEach((s) => set.add(s.driverCode));
+    normalizedStints.forEach((s) => set.add(s.driverCode));
     return Array.from(set);
-  }, [strategyData]);
+  }, [normalizedStints]);
 
   // Filter stints based on selected driver
   const visibleStints: DriverStintSummary[] = useMemo(() => {
-    if (selectedDriverCode === 'ALL') return strategyData.stints;
-    return strategyData.stints.filter((s) => s.driverCode === selectedDriverCode);
-  }, [strategyData, selectedDriverCode]);
+    if (selectedDriverCode === 'ALL') return normalizedStints;
+    return normalizedStints.filter((s) => s.driverCode === selectedDriverCode);
+  }, [normalizedStints, selectedDriverCode]);
 
   // Recalculate degradation metrics when fuel correction toggle flips
   const stintMetrics = useMemo(() => {
@@ -137,7 +168,7 @@ export const StrategyAnalytics: React.FC<StrategyAnalyticsProps> = ({
             style={{ borderLeftColor: stint.teamColor }}
           >
             <div className="flex items-center justify-between font-mono text-xs">
-              <span className="font-bold" style={{ color: stint.teamColor }}>
+              <span className="font-bold" style={{ color: ensureReadableTextColor(stint.teamColor) }}>
                 {stint.driverName}
               </span>
               <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white">
@@ -221,7 +252,7 @@ export const StrategyAnalytics: React.FC<StrategyAnalyticsProps> = ({
                     fill="none"
                     stroke={stint.teamColor}
                     strokeWidth="2.5"
-                    strokeDasharray={stint.driverCode === 'NOR' ? '6 3' : 'none'}
+                    strokeDasharray={stint.driverCode === driversList[1] ? '6 3' : 'none'}
                     opacity="0.9"
                   />
                 )}
