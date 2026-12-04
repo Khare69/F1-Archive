@@ -30,10 +30,10 @@ export const CAR_HOTSPOTS: readonly CarHotspot[] = [
     id: 'front_wing',
     label: 'Front Wing Assembly',
     category: 'aero',
-    position: [2.2, 0.28, 0.0],
+    position: [2.35, 0.32, 0.52],
     cameraTarget: {
-      position: [3.2, 1.1, 1.3],
-      target: [2.2, 0.28, 0.0],
+      position: [3.2, 1.05, 1.4],
+      target: [2.35, 0.28, 0.35],
     },
     applicableEras: ['1988_turbo', '2004_v10', '2024_ground_effect', '2026_active_aero'],
     plainEnglish:
@@ -45,10 +45,10 @@ export const CAR_HOTSPOTS: readonly CarHotspot[] = [
     id: 'halo_safety_cell',
     label: 'Halo Safety Cell',
     category: 'safety',
-    position: [0.18, 0.72, 0.0],
+    position: [0.28, 0.93, 0.0],
     cameraTarget: {
-      position: [1.2, 1.4, 1.2],
-      target: [0.18, 0.65, 0.0],
+      position: [1.25, 1.45, 1.2],
+      target: [0.25, 0.85, 0.0],
     },
     applicableEras: ['2024_ground_effect', '2026_active_aero'],
     plainEnglish:
@@ -60,10 +60,10 @@ export const CAR_HOTSPOTS: readonly CarHotspot[] = [
     id: 'cockpit_cell',
     label: 'Cockpit & Survival Cell',
     category: 'chassis',
-    position: [0.12, 0.5, 0.0],
+    position: [0.12, 0.6, 0.0],
     cameraTarget: {
       position: [0.9, 1.2, 1.1],
-      target: [0.12, 0.45, 0.0],
+      target: [0.12, 0.52, 0.0],
     },
     applicableEras: [
       '1950s_front_engine',
@@ -81,10 +81,10 @@ export const CAR_HOTSPOTS: readonly CarHotspot[] = [
     id: 'power_unit',
     label: 'Power Unit & Engine Cowl',
     category: 'powertrain',
-    position: [-0.6, 0.58, 0.0],
+    position: [-0.65, 1.05, 0.0],
     cameraTarget: {
-      position: [-0.6, 1.5, 2.2],
-      target: [-0.6, 0.45, 0.0],
+      position: [-0.65, 1.65, 2.2],
+      target: [-0.65, 0.75, 0.0],
     },
     applicableEras: [
       '1950s_front_engine',
@@ -102,10 +102,10 @@ export const CAR_HOTSPOTS: readonly CarHotspot[] = [
     id: 'sidepod_cooling',
     label: 'Sidepod Aerodynamics & Radiators',
     category: 'aero',
-    position: [-0.3, 0.38, 0.65],
+    position: [-0.3, 0.44, 0.76],
     cameraTarget: {
-      position: [0.6, 1.1, 2.2],
-      target: [-0.3, 0.35, 0.45],
+      position: [0.65, 1.15, 2.3],
+      target: [-0.3, 0.42, 0.55],
     },
     applicableEras: ['1988_turbo', '2004_v10', '2024_ground_effect', '2026_active_aero'],
     plainEnglish:
@@ -117,10 +117,10 @@ export const CAR_HOTSPOTS: readonly CarHotspot[] = [
     id: 'underfloor_venturi',
     label: 'Venturi Underfloor Tunnels',
     category: 'aero',
-    position: [-0.1, 0.12, 0.65],
+    position: [-0.1, 0.14, 0.8],
     cameraTarget: {
-      position: [0.5, 0.6, 2.4],
-      target: [-0.1, 0.1, 0.3],
+      position: [0.55, 0.65, 2.4],
+      target: [-0.1, 0.12, 0.45],
     },
     applicableEras: ['2024_ground_effect', '2026_active_aero'],
     plainEnglish:
@@ -132,10 +132,10 @@ export const CAR_HOTSPOTS: readonly CarHotspot[] = [
     id: 'rear_wing_drs',
     label: 'Rear Wing & Active Aerodynamics',
     category: 'aero',
-    position: [-2.2, 0.82, 0.0],
+    position: [-2.58, 1.03, 0.0],
     cameraTarget: {
-      position: [-3.2, 1.4, 1.2],
-      target: [-2.2, 0.75, 0.0],
+      position: [-3.5, 1.55, 1.3],
+      target: [-2.55, 0.82, 0.0],
     },
     applicableEras: ['1988_turbo', '2004_v10', '2024_ground_effect', '2026_active_aero'],
     plainEnglish:
@@ -147,10 +147,10 @@ export const CAR_HOTSPOTS: readonly CarHotspot[] = [
     id: 'tyres_brakes',
     label: 'Tyre Compound & Carbon Ceramic Brakes',
     category: 'tyres',
-    position: [1.45, 0.36, 0.82],
+    position: [1.42, 0.38, 1.07],
     cameraTarget: {
-      position: [2.2, 0.8, 1.6],
-      target: [1.45, 0.36, 0.7],
+      position: [2.25, 0.85, 1.9],
+      target: [1.42, 0.38, 0.85],
     },
     applicableEras: [
       '1950s_front_engine',

@@ -15,6 +15,7 @@ export const Footer: React.FC = () => {
           F1, FORMULA ONE, FORMULA 1, FIA FORMULA ONE WORLD CHAMPIONSHIP, GRAND PRIX and related marks
           are trade marks of Formula One Licensing B.V. Historical statistics and telemetry are aggregated for
           educational and non-commercial research purposes under F1DB CC-BY-4.0 &amp; bacinger/f1-circuits MIT.
+          3D 2024 chassis geometry adapted from &ldquo;2024 Redbull RB20&rdquo; by Dave Bored SketchFab (CC-BY-4.0).
         </p>
 
         <div className="footer-links telemetry">

@@ -319,4 +319,5 @@ Detailed system architecture and data pipelines are elaborated in [ARCHITECTURE.
 - **SRTM Topography**: Elevation data provided by the [Open-Meteo Elevation API](https://open-meteo.com/en/docs/elevation-api) under the [CC-BY-4.0 License](https://creativecommons.org/licenses/by/4.0/).
 - **Live Standings**: Live championship tables are queried via the [Jolpica F1 API](https://github.com/jolpica/jolpica-f1).
 - **Telemetry Feeds**: High-resolution telemetry traces are ingested via the [OpenF1 API](https://openf1.org) under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/) license.
+- **3D Vehicle Chassis (2024 Ground Effect)**: Adapted from ["2024 Redbull RB20"](https://sketchfab.com/3d-models/2024-redbull-rb20-4315ff70ec694ef0b7ebfb84145ef48c) by Dave Bored SketchFab under the [CC-BY-4.0 License](https://creativecommons.org/licenses/by/4.0/).
 - **Source Code**: The application code is open-source under the [MIT License](LICENSE).

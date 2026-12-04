@@ -207,6 +207,9 @@ export const ArchitectureExplorer: React.FC = () => {
               <div className="flex items-center gap-2 text-white font-bold"><Shield className="w-4 h-4 text-crimson" /> Data Attribution &amp; Trademarks</div>
               <p>This website is unofficial and is not associated in any way with the Formula 1 companies. F1, FORMULA ONE, FORMULA 1, FIA FORMULA ONE WORLD CHAMPIONSHIP, GRAND PRIX are trademarks of Formula One Licensing B.V.</p>
               <p>F1DB (CC-BY-4.0) • bacinger/f1-circuits (MIT) • Open-Meteo SRTM (CC-BY-4.0).</p>
+              <p>
+                3D Chassis: <a href="https://sketchfab.com/3d-models/2024-redbull-rb20-4315ff70ec694ef0b7ebfb84145ef48c" target="_blank" rel="noreferrer" className="underline hover:text-white">&ldquo;2024 Redbull RB20&rdquo;</a> by Dave Bored SketchFab (CC-BY-4.0).
+              </p>
             </div>
           </TabsContent>
         </Tabs>
