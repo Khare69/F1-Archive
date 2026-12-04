@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryStates, parseAsString, parseAsStringLiteral } from 'nuqs';
 import { useQuery } from '@tanstack/react-query';
@@ -16,7 +16,7 @@ import { InsightBanner } from '../../components/ui/InsightBanner';
 import { InspectQueryButton } from '../../components/DevTools/InspectQueryButton';
 
 export const DriverComparison: React.FC = () => {
-  const drivers: Driver[] = getAllDrivers();
+  const drivers: Driver[] = useMemo(() => getAllDrivers(), []);
   const [searchParams] = useSearchParams();
 
   // nuqs query state for d1, d2, and mode
@@ -28,24 +28,26 @@ export const DriverComparison: React.FC = () => {
 
   const { d1, d2, mode } = params;
 
-  // Defensive Slug Resolution: supports both d1/d2 and legacy a/b query parameters
-  const resolveDriver = (queryVal: string | null, fallbackId: string): Driver => {
-    if (!queryVal) return getDriverById(fallbackId) || drivers[0];
-    const clean = queryVal.trim().toLowerCase();
-    const match = drivers.find(
-      d =>
-        d.id.toLowerCase() === clean ||
-        (d.slug && d.slug.toLowerCase() === clean) ||
-        (d.code && d.code.toLowerCase() === clean)
-    );
-    return match || getDriverById(fallbackId) || drivers[0];
-  };
-
   const driverAId = d1 || searchParams.get('a');
   const driverBId = d2 || searchParams.get('b');
 
-  const driverA = resolveDriver(driverAId, 'VER');
-  const driverB = resolveDriver(driverBId, 'HAM');
+  const { driverA, driverB } = useMemo(() => {
+    const resolveDriver = (queryVal: string | null, fallbackId: string): Driver => {
+      if (!queryVal) return getDriverById(fallbackId) || drivers[0];
+      const clean = queryVal.trim().toLowerCase();
+      const match = drivers.find(
+        (d) =>
+          d.id.toLowerCase() === clean ||
+          (d.slug && d.slug.toLowerCase() === clean) ||
+          (d.code && d.code.toLowerCase() === clean)
+      );
+      return match || getDriverById(fallbackId) || drivers[0];
+    };
+    return {
+      driverA: resolveDriver(driverAId, 'VER'),
+      driverB: resolveDriver(driverBId, 'HAM'),
+    };
+  }, [drivers, driverAId, driverBId]);
 
   const teamA = getTeamById(driverA.teamId);
   const teamB = getTeamById(driverB.teamId);
@@ -100,6 +102,7 @@ export const DriverComparison: React.FC = () => {
 
   const handleSelectA = (newId: string) => setParams({ d1: newId });
   const handleSelectB = (newId: string) => setParams({ d2: newId });
+  const handleSelectPair = (newA: string, newB: string) => setParams({ d1: newA, d2: newB });
   const handleSwap = () => {
     const nextA = driverB.code || driverB.id;
     const nextB = driverA.code || driverA.id;
@@ -188,6 +191,7 @@ export const DriverComparison: React.FC = () => {
         mode={mode}
         onSelectA={handleSelectA}
         onSelectB={handleSelectB}
+        onSelectPair={handleSelectPair}
         onSwap={handleSwap}
         onToggleMode={handleModeToggle}
         onExportPoster={handleExportPoster}

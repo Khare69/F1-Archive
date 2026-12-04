@@ -114,7 +114,8 @@ describe('carMaterialMapper', () => {
       expect(carbonExposed.bumpScale).toBe(0.008);
 
       const tire = materials.tire_sidewall as THREE.MeshStandardMaterial;
-      expect(tire.map).toBe(fakeTyre);
+      expect(tire.map).toBeNull();
+      expect(tire.roughness).toBe(0.88);
 
       const vintageMaterials = createEraCarMaterials({
         team: 'ferrari',

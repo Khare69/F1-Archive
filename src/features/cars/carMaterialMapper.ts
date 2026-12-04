@@ -213,11 +213,12 @@ export function createEraCarMaterials({
     roughness: 0.32,
   });
 
+  // Artist Sketchfab GLBs pack arbitrary tyre UV islands across sidewalls and treads,
+  // so avoid distorted planar texture wrapping and use clean matte vulcanized rubber.
   const tireSidewall = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(liveryTextures?.tyreSidewallMap ? '#FFFFFF' : '#16181D'),
+    color: new THREE.Color('#17191F'),
     metalness: 0.04,
     roughness: 0.88,
-    map: liveryTextures?.tyreSidewallMap ?? null,
   });
 
   const brakeDisc = new THREE.MeshStandardMaterial({

@@ -13,7 +13,7 @@ import { CanvasErrorBoundary } from './components/CanvasErrorBoundary';
 import { PerfDebugCollector } from './components/PerfDebugOverlay';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import type { ActiveAeroMode } from './components/Regulation2026Overlay';
-import { getCarEraSpec } from './carEraRegistry';
+import { getCarEraSpec, getEraChassisLabel } from './carEraRegistry';
 import type { TyreCompound } from './carLiveryGenerator';
 import { CarSelectorBar } from './components/CarSelectorBar';
 import { CarSpecPanel } from './components/CarSpecPanel';
@@ -48,10 +48,7 @@ export const CarsArchive: React.FC = () => {
 
   const eraSpec = getCarEraSpec(eraId);
   const selectedTeam = getTeamById(teamId) || teams[0];
-  const activeCarName =
-    eraSpec.id === '2026_active_aero'
-      ? selectedTeam.carName2026 ?? '2026 Regulation Spec'
-      : selectedTeam.carName;
+  const activeCarName = getEraChassisLabel(eraSpec, selectedTeam);
 
   const [showAero, setShowAero] = useState(false);
   const [hoveredPart, setHoveredPart] = useState<PartHoverInfo | null>(null);

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Team } from '../../../types/f1';
-import { CAR_ERA_SPECS, type CarEraId } from '../carEraRegistry';
+import { CAR_ERA_SPECS, getCarEraSpec, getEraChassisLabel, type CarEraId } from '../carEraRegistry';
 import { ExperimentalBadge } from '../../../components/ui/ExperimentalBadge';
 import { ConstructorCrestMark } from '../../../components/ui/ConstructorCrestMark';
 
@@ -19,10 +19,7 @@ export const CarSelectorBar: React.FC<CarSelectorBarProps> = ({
   onSelectEra,
   onSelectTeam,
 }) => {
-  const activeCarName =
-    currentEra === '2026_active_aero'
-      ? selectedTeam.carName2026 ?? '2026 Regulation Spec'
-      : selectedTeam.carName;
+  const activeCarName = getEraChassisLabel(getCarEraSpec(currentEra), selectedTeam);
 
   const deduplicatedTeams = React.useMemo(() => {
     const byName = new Map<string, Team>();

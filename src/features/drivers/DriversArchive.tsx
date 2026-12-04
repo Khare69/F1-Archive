@@ -28,7 +28,7 @@ export const DriversArchive: React.FC = () => {
     parseAsStringLiteral(['all', '2026', 'champions', 'winners', 'legends', 'active'] as const).withDefault('all')
   );
   const [searchQuery, setSearchQuery] = useQueryState('q', parseAsString.withDefault(''));
-  const [sort, setSort] = useQueryState('sort', parseAsString.withDefault('wins:desc'));
+  const [sort] = useQueryState('sort', parseAsString.withDefault('wins:desc'));
 
   const rankedDrivers = useMemo(() => {
     return [...allDrivers].sort(
@@ -138,7 +138,7 @@ export const DriversArchive: React.FC = () => {
     return pos;
   };
 
-  const driverTableColumns: ColumnDef<Driver, any>[] = useMemo(
+  const driverTableColumns: ColumnDef<Driver>[] = useMemo(
     () => [
       {
         accessorKey: 'number',
@@ -226,7 +226,7 @@ export const DriversArchive: React.FC = () => {
 
   return (
     <div className="drivers-archive-page w-full min-w-0">
-      <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start w-full">
+      <div className="grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start w-full">
         {/* Left Sidebar / Timing Tower Roster */}
         <aside className="w-full min-w-0 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Drivers roster">
           <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-slate-800/80 pb-3">
@@ -415,7 +415,7 @@ export const DriversArchive: React.FC = () => {
                   >
                     <span className="text-xl font-black text-slate-100 font-headline block">{s.year}</span>
                     <span className="font-telemetry text-xs text-slate-400 mt-1 block truncate">
-                      {s.championTeam}
+                      {s.championDriverTeam || s.championTeam}
                     </span>
                   </Link>
                 ))}
@@ -442,7 +442,9 @@ export const DriversArchive: React.FC = () => {
                     className="flex items-center justify-between p-3 rounded bg-slate-950/50 border border-slate-800/60 hover:bg-white/[0.02] transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="font-telemetry text-xs text-slate-500">ROUND #{idx + 1}</span>
+                      <span className="font-telemetry text-xs text-slate-400 whitespace-nowrap">
+                        {finish.year ? `${finish.year}${finish.round ? ` · R${finish.round}` : ''}` : `RACE #${idx + 1}`}
+                      </span>
                       <span className="font-bold text-slate-200 text-sm">{finish.race}</span>
                     </div>
                     <div className={`px-2.5 py-1 rounded text-xs font-telemetry font-bold border ${getPositionClass(finish.position)}`}>

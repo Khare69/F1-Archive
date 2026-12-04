@@ -402,7 +402,7 @@ export const RaceHistorian: React.FC = () => {
         </div>
 
         {/* Presets Chips Carousel */}
-        <div className="presets-chips-container flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <div className="presets-chips-container flex flex-wrap items-center gap-2 pb-1">
           {filteredPresets.map((preset) => {
             const isSelected = queryResult.queryTitle === preset.title;
             return (

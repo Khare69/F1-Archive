@@ -176,13 +176,14 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               to="/telemetry"
               data-testid="hub-nav-item"
               aria-current={telemetryActive ? 'page' : undefined}
-              className={`relative flex items-center h-full pl-2.5 xl:pl-3 pr-1 text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
+              className={`relative flex items-center gap-1 h-full pl-2.5 xl:pl-3 pr-1 text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
                 telemetryActive
                   ? 'text-white font-bold active'
                   : 'text-neutral-400 hover:text-white'
               }`}
             >
-              Telemetry <span className="hidden xl:inline">&amp; Strategy</span>
+              <span>Telemetry</span>{' '}
+              <span className="hidden xl:inline">&amp; Strategy</span>
               {telemetryActive && (
                 <motion.div
                   layoutId={shouldReduceMotion ? undefined : 'active-hub-indicator'}
@@ -342,7 +343,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
             </button>
           )}
 
-          <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.03] border border-white/5 font-mono text-[10px] text-neutral-400 whitespace-nowrap shrink-0">
+          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.03] border border-white/5 font-mono text-[10px] text-neutral-400 whitespace-nowrap shrink-0">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <span>RACE CONTROL // ONLINE</span>
           </div>

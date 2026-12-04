@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ArrowLeftRight, Check, Copy, Camera } from 'lucide-react';
 import type { Driver } from '../../../types/f1';
 
@@ -11,6 +11,7 @@ export interface DriverSelectorBarProps {
   mode: 'raw' | 'normalized';
   onSelectA: (id: string) => void;
   onSelectB: (id: string) => void;
+  onSelectPair?: (a: string, b: string) => void;
   onSwap: () => void;
   onToggleMode: (mode: 'raw' | 'normalized') => void;
   onExportPoster?: () => void;
@@ -20,10 +21,10 @@ export interface DriverSelectorBarProps {
 }
 
 const HISTORIC_RIVALRIES = [
-  { label: 'Senna vs. Prost', a: 'senna', b: 'prost' },
-  { label: 'Hamilton vs. Verstappen', a: 'hamilton', b: 'max-verstappen' },
-  { label: 'Schumacher vs. Häkkinen', a: 'michael-schumacher', b: 'hakkinen' },
-  { label: 'Leclerc vs. Norris', a: 'leclerc', b: 'norris' },
+  { label: 'Senna vs. Prost', a: 'SEN', b: 'PRO' },
+  { label: 'Hamilton vs. Verstappen', a: 'HAM', b: 'VER' },
+  { label: 'Schumacher vs. Häkkinen', a: 'MSC', b: 'HAK' },
+  { label: 'Leclerc vs. Norris', a: 'LEC', b: 'NOR' },
 ];
 
 export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
@@ -35,6 +36,7 @@ export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
   mode,
   onSelectA,
   onSelectB,
+  onSelectPair,
   onSwap,
   onToggleMode,
   onExportPoster,
@@ -42,6 +44,18 @@ export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
   onCopyShareLink,
   copied = false,
 }) => {
+  const driverOptions = useMemo(() => {
+    const seen = new Set<string>();
+    return drivers.map((d, idx) => {
+      const value = seen.has(d.id) ? (d.slug || `${d.id}-${idx}`) : d.id;
+      seen.add(value);
+      return (
+        <option key={`${value}-${idx}`} value={value} className="bg-[#0D1322] text-white">
+          {d.number ? `#${d.number} ` : d.code ? `[${d.code}] ` : ''}{d.name} ({d.country})
+        </option>
+      );
+    });
+  }, [drivers]);
   return (
     <div className="flex flex-col gap-3 rounded-[4px] border border-white/10 bg-surface p-4">
       {/* Top Bar: Mode Switcher & Action Buttons */}
@@ -123,11 +137,7 @@ export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
             onChange={(e) => onSelectA(e.target.value)}
             className="w-full rounded bg-[#0D1322] border border-white/15 px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-crimson"
           >
-            {drivers.map((d, idx) => (
-              <option key={`${d.id}-${d.slug || idx}`} value={d.id} className="bg-[#0D1322] text-white">
-                {d.number ? `#${d.number} ` : d.code ? `[${d.code}] ` : ''}{d.name} ({d.country})
-              </option>
-            ))}
+            {driverOptions}
           </select>
         </div>
 
@@ -160,11 +170,7 @@ export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
             onChange={(e) => onSelectB(e.target.value)}
             className="w-full rounded bg-[#0D1322] border border-white/15 px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-crimson"
           >
-            {drivers.map((d, idx) => (
-              <option key={`${d.id}-${d.slug || idx}`} value={d.id} className="bg-[#0D1322] text-white">
-                {d.number ? `#${d.number} ` : d.code ? `[${d.code}] ` : ''}{d.name} ({d.country})
-              </option>
-            ))}
+            {driverOptions}
           </select>
         </div>
       </div>
@@ -179,8 +185,12 @@ export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
             key={r.label}
             type="button"
             onClick={() => {
-              onSelectA(r.a);
-              onSelectB(r.b);
+              if (onSelectPair) {
+                onSelectPair(r.a, r.b);
+              } else {
+                onSelectA(r.a);
+                onSelectB(r.b);
+              }
             }}
             className="px-2.5 py-1 text-[11px] font-mono rounded bg-white/[0.03] hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition-colors"
           >

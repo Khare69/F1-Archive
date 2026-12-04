@@ -199,3 +199,23 @@ export function getCarEraSpec(eraId: string | null | undefined): CarEraSpec {
   const match = CAR_ERA_SPECS.find((s) => s.id === eraId);
   return match || CAR_ERA_SPECS.find((s) => s.id === DEFAULT_CAR_ERA) || CAR_ERA_SPECS[3];
 }
+
+const HISTORIC_ERA_LABELS: Partial<Record<CarEraId, string>> = {
+  '1950s_front_engine': '1950s Front-Engine Era',
+  '1988_turbo': '1988 Turbo Era',
+  '2004_v10': '2004 V10 Era',
+  '2026_active_aero': '2026 Regulation Spec',
+};
+
+export function getEraChassisLabel(
+  eraSpec: CarEraSpec,
+  team: { carName?: string | null; carName2026?: string | null }
+): string {
+  if (eraSpec.id === '2024_ground_effect') {
+    return team.carName || '2024 Ground-Effect Chassis';
+  }
+  if (eraSpec.id === '2026_active_aero') {
+    return '2026 Regulation Spec';
+  }
+  return HISTORIC_ERA_LABELS[eraSpec.id] || `${eraSpec.yearLabel} Era`;
+}

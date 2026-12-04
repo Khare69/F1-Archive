@@ -45,9 +45,10 @@ export default defineConfig({
           },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/models/'),
-            handler: 'CacheFirst',
+            handler: 'NetworkFirst',
             options: {
-              cacheName: 'f1-models-cache',
+              cacheName: 'f1-archive-3d-assets-v2',
+              networkTimeoutSeconds: 4,
               expiration: {
                 maxEntries: 10,
                 maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days

@@ -12,7 +12,6 @@ import { usePageMeta } from '../../hooks/usePageMeta';
 import { F1TermTooltip } from '../../components/ui/F1TermTooltip';
 import { InsightBanner } from '../../components/ui/InsightBanner';
 import { InspectQueryButton } from '../../components/DevTools/InspectQueryButton';
-import type { RibbonColorMode } from './geometry/circuitRibbonBuilder';
 
 const MODERN_CALENDAR_IDS = new Set([
   'bahrain', 'jeddah', 'melbourne', 'suzuka', 'shanghai', 'miami',
@@ -41,7 +40,7 @@ export const CircuitsArchive: React.FC = () => {
 
   const [filterMode, setFilterMode] = useState<'all' | 'overtaking' | 'high_downforce'>('all');
   const [activeBottomTab, setActiveBottomTab] = useState<'winners' | 'eras'>('winners');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery] = useState('');
 
   const defaultCircuit = useMemo(() => {
     return (
@@ -92,6 +91,13 @@ export const CircuitsArchive: React.FC = () => {
       return cornerParam;
     }
     return corners[0]?.number ?? null;
+  }, [cornerParam, corners]);
+
+  const cameraFocusCornerNumber = useMemo(() => {
+    if (cornerParam != null && corners.some((c) => c.number === cornerParam)) {
+      return cornerParam;
+    }
+    return null;
   }, [cornerParam, corners]);
 
   const handleSelectCorner = (num: number | null) => {
@@ -227,6 +233,7 @@ export const CircuitsArchive: React.FC = () => {
             onColorModeChange={(c) => setColorMode(c)}
             corners={corners}
             selectedCornerNumber={selectedCornerNumber}
+            cameraFocusCornerNumber={cameraFocusCornerNumber}
             onSelectCorner={handleSelectCorner}
             filterMode={filterMode}
           />

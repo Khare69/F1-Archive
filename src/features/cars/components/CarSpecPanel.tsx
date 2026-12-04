@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Team } from '../../../types/f1';
-import type { CarEraSpec } from '../carEraRegistry';
+import { getEraChassisLabel, type CarEraSpec } from '../carEraRegistry';
 import { ExperimentalBadge } from '../../../components/ui/ExperimentalBadge';
 
 interface CarSpecPanelProps {
@@ -9,10 +9,7 @@ interface CarSpecPanelProps {
 }
 
 export const CarSpecPanel: React.FC<CarSpecPanelProps> = ({ eraSpec, selectedTeam }) => {
-  const activeCarName =
-    eraSpec.id === '2026_active_aero'
-      ? selectedTeam.carName2026 ?? '2026 Regulation Spec'
-      : selectedTeam.carName;
+  const activeCarName = getEraChassisLabel(eraSpec, selectedTeam);
 
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-white/10 bg-[#11151E] p-4 text-white shadow-xl">
@@ -47,6 +44,7 @@ export const CarSpecPanel: React.FC<CarSpecPanelProps> = ({ eraSpec, selectedTea
       {/* Experimental Disclaimer Banner if active */}
       {eraSpec.isExperimental && (
         <ExperimentalBadge
+          stacked
           label="EXPERIMENTAL // 2026 SIMULATION"
           disclaimer="Active aerodynamics, 50-50 electric power split, and nimble chassis dimensions represent theoretical FIA 2026 technical regulations."
         />

@@ -516,7 +516,7 @@ export const VisualQueryBuilder: React.FC<VisualQueryBuilderProps> = ({
           </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-[minmax(120px,1fr)_minmax(100px,1fr)] gap-2">
           <div>
             <label htmlFor="vqb-era" className="block text-[10px] uppercase text-[#8494AB] mb-1">
               ERA / YEAR
@@ -525,7 +525,7 @@ export const VisualQueryBuilder: React.FC<VisualQueryBuilderProps> = ({
               id="vqb-era"
               value={state.eraOrYear}
               onChange={(e) => updateAndRun({ eraOrYear: e.target.value })}
-              className="w-full rounded border border-white/15 bg-[#181D28] px-2 py-2 text-xs text-white outline-none focus:border-[#00D2FF]"
+              className="w-full min-w-[120px] whitespace-nowrap rounded border border-white/15 bg-[#181D28] px-2 py-2 text-xs text-white outline-none focus:border-[#00D2FF]"
             >
               <option value="all">All Time</option>
               <optgroup label="Decades">

@@ -34,6 +34,12 @@ interface InteractiveCarModelProps {
 }
 
 const ASSETS_BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_ASSETS_BASE_URL) || '/';
+const MODEL_ASSET_VERSION = '2';
+
+function withAssetVersion(url: string): string {
+  return url.includes('?') ? `${url}&v=${MODEL_ASSET_VERSION}` : `${url}?v=${MODEL_ASSET_VERSION}`;
+}
+
 const DEFAULT_MODEL_URL = `${ASSETS_BASE_URL.replace(/\/$/, '')}/models/2024_ground_effect.glb`;
 
 export const InteractiveCarModel: React.FC<InteractiveCarModelProps> = ({
@@ -52,7 +58,8 @@ export const InteractiveCarModel: React.FC<InteractiveCarModelProps> = ({
   const rearFlapRef = useRef<THREE.Object3D | null>(null);
 
   // Load the authentic CAD F1 Chassis GLB model with self-hosted Draco decoder
-  const { scene } = useGLTF(modelUrl, '/draco/');
+  const versionedModelUrl = withAssetVersion(modelUrl);
+  const { scene } = useGLTF(versionedModelUrl, '/draco/');
 
   // Clone the scene and apply component-specific clearcoat PBR materials & procedural liveries
   const { clone: clonedScene, materials, liveryTextures } = useMemo(() => {
@@ -262,4 +269,4 @@ export const InteractiveCarModel: React.FC<InteractiveCarModelProps> = ({
 };
 
 // Preload the default GLB model with self-hosted Draco decoder for instantaneous rendering
-useGLTF.preload(DEFAULT_MODEL_URL, '/draco/');
+useGLTF.preload(withAssetVersion(DEFAULT_MODEL_URL), '/draco/');

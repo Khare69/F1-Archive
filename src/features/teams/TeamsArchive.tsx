@@ -8,7 +8,6 @@ import {
   getHistoricTeams,
   getTeamById,
   getTeamDrivers,
-  getSeasonsWonByTeam,
   getF1DBMetadata
 } from '../../data/dataService';
 import type { Team } from '../../types/f1';
@@ -70,14 +69,13 @@ export const TeamsArchive: React.FC = () => {
   });
 
   const teamDrivers = getTeamDrivers(selectedTeam.id);
-  const seasonsWon = getSeasonsWonByTeam(selectedTeam.id);
   const readableTeamColor = ensureReadableTextColor(selectedTeam.color);
 
   const handleSelectTeam = (id: string) => {
     navigate(`/teams/${id}`);
   };
 
-  const teamColumns: ColumnDef<Team, any>[] = useMemo(
+  const teamColumns: ColumnDef<Team>[] = useMemo(
     () => [
       {
         accessorKey: 'name',
@@ -112,15 +110,15 @@ export const TeamsArchive: React.FC = () => {
       {
         accessorKey: 'isActive2026',
         header: 'ERA',
-        size: 70,
+        size: 86,
         cell: (info) => {
           const t = info.row.original;
           return t.isActive2026 ? (
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-telemetry font-bold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
+            <span className="inline-block whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-telemetry font-bold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
               2026
             </span>
           ) : (
-            <span className="text-slate-500 text-[10px] font-telemetry">
+            <span className="inline-block whitespace-nowrap text-slate-500 text-[10px] font-telemetry">
               HISTORIC
             </span>
           );

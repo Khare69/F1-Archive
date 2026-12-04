@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Circuit } from '../../types/f1';
 import { CanvasErrorBoundary } from '../cars/components/CanvasErrorBoundary';
 import { PerfDebugCollector } from '../cars/components/PerfDebugOverlay';
-import { disposeObject3D, attachWebGLContextLossGuard } from '../../utils/webglDisposal';
+import { attachWebGLContextLossGuard } from '../../utils/webglDisposal';
 import {
   buildCircuitGeometries,
   type RibbonColorMode,
@@ -30,6 +30,7 @@ export interface Track3DViewerProps {
   onExaggerationChange?: (scale: number) => void;
   corners?: CornerMarkerItem[];
   selectedCornerNumber?: number | null;
+  cameraFocusCornerNumber?: number | null;
   onSelectCorner?: (cornerNumber: number | null) => void;
   filterMode?: 'all' | 'overtaking' | 'high_downforce';
 }
@@ -71,6 +72,7 @@ const ProceduralTrackScene: React.FC<{
   geometries: BuiltCircuitGeometries;
   corners: CornerMarkerItem[];
   selectedCornerNumber: number | null;
+  cameraFocusCornerNumber: number | null;
   onSelectCorner?: (cornerNumber: number | null) => void;
   filterMode?: 'all' | 'overtaking' | 'high_downforce';
   controlsRef: React.RefObject<CameraControlsImpl>;
@@ -78,6 +80,7 @@ const ProceduralTrackScene: React.FC<{
   geometries,
   corners,
   selectedCornerNumber,
+  cameraFocusCornerNumber,
   onSelectCorner,
   filterMode = 'all',
   controlsRef
@@ -85,10 +88,11 @@ const ProceduralTrackScene: React.FC<{
   const { invalidate } = useThree();
   const rootRef = useRef<THREE.Group>(null);
 
-  // Focus camera on corner apex when selectedCornerNumber changes
+  // Focus camera on corner apex when explicitly focused, or reset to full overview on circuit switch
   useEffect(() => {
-    if (selectedCornerNumber != null && controlsRef.current && geometries) {
-      const targetCorner = corners.find((c) => c.number === selectedCornerNumber);
+    if (!controlsRef.current || !geometries) return;
+    if (cameraFocusCornerNumber != null) {
+      const targetCorner = corners.find((c) => c.number === cameraFocusCornerNumber);
       if (targetCorner) {
         const target = geometries.pointAtT(targetCorner.t);
         const tangent = geometries.tangentAtT(targetCorner.t).normalize();
@@ -109,8 +113,18 @@ const ProceduralTrackScene: React.FC<{
           true
         );
       }
+    } else {
+      controlsRef.current.setLookAt(
+        13,
+        12,
+        15,
+        0,
+        geometries.maxScaledHeight * 0.35,
+        0,
+        false
+      );
     }
-  }, [selectedCornerNumber, corners, geometries, controlsRef]);
+  }, [cameraFocusCornerNumber, corners, geometries, controlsRef]);
 
   // Start / finish marker point at t = 0
   const sfPoint = useMemo(() => geometries.pointAtT(0), [geometries]);
@@ -244,9 +258,12 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
   onExaggerationChange,
   corners = [],
   selectedCornerNumber = null,
+  cameraFocusCornerNumber,
   onSelectCorner,
   filterMode = 'all'
 }) => {
+  const resolvedFocusCorner =
+    cameraFocusCornerNumber !== undefined ? cameraFocusCornerNumber : selectedCornerNumber;
   // Uncontrolled state fallbacks if not controlled by parent
   const [internalViewMode, setInternalViewMode] = useState<'3d' | '2d'>('3d');
   const [internalColorMode, setInternalColorMode] = useState<RibbonColorMode>('sectors');
@@ -469,6 +486,7 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
                   geometries={geometries}
                   corners={corners}
                   selectedCornerNumber={selectedCornerNumber}
+                  cameraFocusCornerNumber={resolvedFocusCorner}
                   onSelectCorner={onSelectCorner}
                   filterMode={filterMode}
                   controlsRef={controlsRef}
