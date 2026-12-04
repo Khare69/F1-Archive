@@ -10,7 +10,7 @@ import {
   getF1DBMetadata
 } from '../../data/dataService';
 import type { Driver } from '../../types/f1';
-import { FallbackImage } from '../../components/FallbackImage/FallbackImage';
+import { DriverAvatar } from '../../components/ui/DriverAvatar';
 import { StatCard } from '../../components/StatCard/StatCard';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { TelemetryDataTable } from '../../components/ui/TelemetryDataTable';
@@ -162,14 +162,24 @@ export const DriversArchive: React.FC = () => {
         header: 'PILOT',
         cell: (info) => {
           const d = info.row.original;
+          const t = getTeamById(d.teamId);
           return (
-            <div className="flex flex-col">
-              <span className="font-bold text-slate-100 text-xs tracking-tight">
-                {d.name}
-              </span>
-              <span className="font-telemetry text-[10px] text-slate-500">
-                {d.country}
-              </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <DriverAvatar
+                driverId={d.id}
+                driverName={d.name}
+                driverCode={d.code}
+                teamColor={t?.color || '#00D2FF'}
+                size="xs"
+              />
+              <div className="flex flex-col min-w-0">
+                <span className="font-bold text-slate-100 text-xs tracking-tight truncate">
+                  {d.name}
+                </span>
+                <span className="font-telemetry text-[10px] text-slate-500">
+                  {d.country}
+                </span>
+              </div>
             </div>
           );
         },
@@ -375,22 +385,14 @@ export const DriversArchive: React.FC = () => {
               </div>
 
               {/* Driver Portrait */}
-              <div
-                className="w-32 h-32 sm:w-40 sm:h-40 rounded-lg overflow-hidden bg-slate-900 border flex-shrink-0"
-                style={{ borderColor: `${teamColor}55` }}
-              >
-                <FallbackImage
-                  src={selectedDriver.imageUrl}
-                  alt={selectedDriver.name}
-                  fallbackText={selectedDriver.id}
-                  accentColor={teamColor}
-                  type="driver"
-                  driverCode={selectedDriver.id}
-                  driverNumber={selectedDriver.number}
-                  championships={selectedDriver.championships}
-                  className="w-full h-full object-cover"
-                />
-              </div>
+              <DriverAvatar
+                driverId={selectedDriver.id}
+                driverName={selectedDriver.name}
+                driverCode={selectedDriver.code || selectedDriver.id}
+                teamColor={teamColor}
+                size="xl"
+                allowLiveLookup
+              />
             </div>
           </div>
 

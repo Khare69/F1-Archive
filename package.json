@@ -17,6 +17,7 @@
     "models:verify": "node scripts/blender/verify-car-models.mjs",
     "optimize:models": "node scripts/blender/optimize-car-models.mjs",
     "sync:data": "tsx scripts/etl/index.ts",
+    "sync:portraits": "tsx scripts/etl/portraits.ts",
     "build:browser-db": "tsx scripts/etl/build-browser-sqlite.ts",
     "size": "size-limit",
     "audit:lighthouse": "lhci autorun"

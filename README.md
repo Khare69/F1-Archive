@@ -325,4 +325,5 @@ Detailed system architecture and data pipelines are elaborated in [ARCHITECTURE.
   - **2004 V10**: ["2004 Ferrari F2004"](https://skfb.ly/pOKtA) by Dave Love SketchFab ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/))
   - **2024 Ground Effect**: ["2024 Redbull RB20"](https://skfb.ly/pKW6t) by Dave Love SketchFab ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/))
   - **2026 Active Aero**: ["2026 Ferrari SF-26"](https://skfb.ly/pOxLv) by Dave Love SketchFab ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/))
+- **Driver Portraits**: Historical &amp; active driver portraits indexed from [Wikimedia Commons](https://commons.wikimedia.org/) via the [Wikipedia REST API](https://en.wikipedia.org/api/rest_v1/) under CC-BY-SA / public domain licenses, with offline SVG helmet fallbacks.
 - **Source Code**: The application code is open-source under the [MIT License](LICENSE).

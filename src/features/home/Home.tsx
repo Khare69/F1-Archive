@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy, ChevronRight, Activity, Zap, Flag, History } from 'lucide-react';
-import { getArchiveStats } from '../../data/dataService';
+import { getArchiveStats, getTeamById } from '../../data/dataService';
+import { DriverAvatar } from '../../components/ui/DriverAvatar';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { useDriverStandingsQuery } from '../../api/jolpicaClient';
 import { OnThisDayWidget } from './components/OnThisDayWidget';
@@ -206,6 +207,7 @@ export const Home: React.FC = () => {
                         <span className="w-4 shrink-0 text-[10px] text-neutral-500 font-bold">
                           {entry.position || idx + 1}
                         </span>
+                        <DriverAvatar driverId={entry.driverId} driverName={entry.driverName} driverCode={entry.driverCode} teamColor={getTeamById(entry.constructorId)?.color || '#00D2FF'} size="xs" />
                         <span className="text-[11px] font-bold text-white shrink-0">
                           {entry.driverCode || entry.driverName.slice(0, 3).toUpperCase()}
                         </span>

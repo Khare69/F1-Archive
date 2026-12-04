@@ -215,6 +215,7 @@ export const ArchitectureExplorer: React.FC = () => {
                 <a href="https://skfb.ly/pKW6t" target="_blank" rel="noreferrer" className="underline hover:text-white">&ldquo;2024 Redbull RB20&rdquo;</a>,{' '}
                 <a href="https://skfb.ly/pOxLv" target="_blank" rel="noreferrer" className="underline hover:text-white">&ldquo;2026 Ferrari SF-26&rdquo;</a> (Dave Love SketchFab).
               </p>
+              <p>Driver Portraits: Wikimedia Commons &amp; Wikipedia REST API (CC-BY-SA / public domain), with inline SVG helmet fallbacks.</p>
             </div>
           </TabsContent>
         </Tabs>

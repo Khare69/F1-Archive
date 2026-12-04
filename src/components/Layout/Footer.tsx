@@ -17,6 +17,7 @@ export const Footer: React.FC = () => {
           educational and non-commercial research purposes under F1DB CC-BY-4.0 &amp; bacinger/f1-circuits MIT.
           3D era chassis models adapted under CC-BY-4.0 from &ldquo;Mercedes-Benz W196&rdquo; (The_Nuke_Remolacha),
           &ldquo;McLaren MP4/4&rdquo; (Yuvan Shankar), &ldquo;2004 Ferrari F2004&rdquo;, &ldquo;2024 Redbull RB20&rdquo;, and &ldquo;2026 Ferrari SF-26&rdquo; (Dave Love SketchFab).
+          Driver portraits sourced via Wikimedia Commons &amp; Wikipedia REST API (CC-BY-SA / public domain).
         </p>
 
         <div className="footer-links telemetry">

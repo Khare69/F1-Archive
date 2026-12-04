@@ -4,6 +4,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { LiveDriverStanding, LiveConstructorStanding } from '../../types/f1';
 import { getTeamById, getDriverById } from '../../data/dataService';
 import { TelemetryDataTable } from '../../components/ui/TelemetryDataTable';
+import { DriverAvatar } from '../../components/ui/DriverAvatar';
 import { ensureReadableTextColor } from '../../utils/colorContrast';
 
 interface DriversTableProps {
@@ -55,19 +56,28 @@ export const StandingsTable: React.FC<StandingsTableProps> = (props) => {
             const localDriver = getDriverById(driver.driverCode);
 
             return (
-              <div className="flex flex-col">
-                <span className="font-bold text-slate-100 text-sm">
-                  {localDriver ? (
-                    <Link to={`/drivers/${localDriver.id}`} className="hover:text-cyan-400 transition-colors">
-                      {driver.driverName}
-                    </Link>
-                  ) : (
-                    driver.driverName
-                  )}
-                </span>
-                <span className="font-telemetry text-[11px] font-semibold tracking-wider uppercase" style={{ color: ensureReadableTextColor(teamColor) }}>
-                  {driver.constructorName}
-                </span>
+              <div className="flex items-center gap-2.5">
+                <DriverAvatar
+                  driverId={localDriver?.id || driver.driverId}
+                  driverName={driver.driverName}
+                  driverCode={driver.driverCode}
+                  teamColor={teamColor}
+                  size="xs"
+                />
+                <div className="flex flex-col">
+                  <span className="font-bold text-slate-100 text-sm">
+                    {localDriver ? (
+                      <Link to={`/drivers/${localDriver.id}`} className="hover:text-cyan-400 transition-colors">
+                        {driver.driverName}
+                      </Link>
+                    ) : (
+                      driver.driverName
+                    )}
+                  </span>
+                  <span className="font-telemetry text-[11px] font-semibold tracking-wider uppercase" style={{ color: ensureReadableTextColor(teamColor) }}>
+                    {driver.constructorName}
+                  </span>
+                </div>
               </div>
             );
           },
