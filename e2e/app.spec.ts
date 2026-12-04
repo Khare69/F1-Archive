@@ -1024,4 +1024,54 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('Visual Fidelity: driver portraits/helmet fallback, 11 constructor crests, and 3D tyre compound switching', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 1. /drivers: portrait index resolves cleanly with zero crash and avatar renders (photo or SVG helmet fallback)
+    await page.goto('/drivers/HAM');
+    await expect(page.locator('h1')).toContainText('Lewis Hamilton');
+    const heroAvatar = page.locator('.drivers-archive-page img[alt="Lewis Hamilton"], .drivers-archive-page .driver-helmet-avatar-svg').first();
+    await expect(heroAvatar).toBeVisible({ timeout: 10000 });
+
+    // 2. /drivers/compare: dual driver avatars render across comparison header
+    await page.goto('/drivers/compare?d1=VER&d2=HAM');
+    await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 10000 });
+    const compareAvatars = page.locator('.driver-helmet-avatar-svg, img[alt="Max Verstappen"], img[alt="Lewis Hamilton"]');
+    expect(await compareAvatars.count()).toBeGreaterThanOrEqual(2);
+
+    // 3. /teams: 11 active 2026 constructors render custom geometric SVG crests
+    await page.goto('/teams?grid=2026');
+    await expect(page.locator('.teams-archive-page')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.teams-archive-page svg.constructor-crest-mark')).toHaveCount(11);
+
+    // 4. /lab/ferrari: interactive S/M/H tyre compound switching on modern cars and hidden on 1950s vintage
+    await page.goto('/lab/ferrari?era=2024_ground_effect');
+    await expect(page.locator('#main-content canvas').first()).toBeVisible({ timeout: 15000 });
+    const tyreGroup = page.getByRole('group', { name: 'Tyre Compound Selector' });
+    await expect(tyreGroup).toBeVisible();
+
+    const mediumBtn = page.getByRole('button', { name: 'Tyre compound: Medium' });
+    await mediumBtn.click();
+    await expect(mediumBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/tyre=medium/);
+
+    const hardBtn = page.getByRole('button', { name: 'Tyre compound: Hard' });
+    await hardBtn.click();
+    await expect(hardBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/tyre=hard/);
+
+    const softBtn = page.getByRole('button', { name: 'Tyre compound: Soft' });
+    await softBtn.click();
+    await expect(softBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goto('/lab/ferrari?era=1950s_front_engine');
+    await expect(page.locator('#main-content canvas').first()).toBeVisible({ timeout: 15000 });
+    await expect(tyreGroup).not.toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
 });
