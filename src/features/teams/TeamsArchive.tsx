@@ -83,7 +83,7 @@ export const TeamsArchive: React.FC = () => {
         cell: (info) => {
           const t = info.row.original;
           return (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0 max-w-[140px]">
               <ConstructorCrestMark teamIdOrName={t.id} className="w-5 h-5 shrink-0" />
               <span className="font-bold text-slate-100 text-xs tracking-tight truncate">
                 {t.name}
@@ -95,7 +95,7 @@ export const TeamsArchive: React.FC = () => {
       {
         accessorKey: 'championships',
         header: 'WCC',
-        size: 60,
+        size: 48,
         cell: (info) => {
           const count = Number(info.getValue());
           return count > 0 ? (
@@ -110,7 +110,7 @@ export const TeamsArchive: React.FC = () => {
       {
         accessorKey: 'isActive2026',
         header: 'ERA',
-        size: 86,
+        size: 92,
         cell: (info) => {
           const t = info.row.original;
           return t.isActive2026 ? (
@@ -118,7 +118,7 @@ export const TeamsArchive: React.FC = () => {
               2026
             </span>
           ) : (
-            <span className="inline-block whitespace-nowrap text-slate-500 text-[10px] font-telemetry">
+            <span className="inline-block whitespace-nowrap pr-2 text-slate-500 text-[10px] font-telemetry">
               HISTORIC
             </span>
           );
@@ -130,7 +130,7 @@ export const TeamsArchive: React.FC = () => {
 
   return (
     <div className="teams-archive-page w-full min-w-0">
-      <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start w-full">
+      <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] gap-6 items-start w-full">
         {/* Left Sidebar / Timing Tower */}
         <aside className="w-full min-w-0 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Constructors list">
           <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-slate-800/80 pb-3">

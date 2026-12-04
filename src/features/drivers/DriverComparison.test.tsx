@@ -83,4 +83,20 @@ describe('DriverComparison Component', () => {
       expect(driverBSelect.value).toBe('VER');
     });
   });
+
+  it('keeps initial dropdown options streamlined and filters full roster via search input', async () => {
+    renderWithRouter(<DriverComparison />);
+
+    const driverASelect = screen.getByLabelText(/PRIMARY PILOT/i) as HTMLSelectElement;
+    expect(driverASelect.options.length).toBeLessThan(150);
+
+    const filterInput = screen.getByLabelText(/Filter dropdown pilots/i);
+    fireEvent.change(filterInput, { target: { value: 'Massa' } });
+
+    await waitFor(() => {
+      const optionTexts = Array.from(driverASelect.options).map((o) => o.text);
+      expect(optionTexts.some((t) => /Felipe Massa/i.test(t))).toBe(true);
+      expect(optionTexts.some((t) => /Max Verstappen/i.test(t))).toBe(true);
+    });
+  });
 });
