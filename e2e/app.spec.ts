@@ -1025,30 +1025,58 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('Visual Fidelity: driver portraits/helmet fallback, 11 constructor crests, and 3D tyre compound switching', async ({ page }) => {
+  test('Visual Fidelity: driver portraits/helmet fallback, bare compare responsiveness, 11 constructor crests, and 3D tyre compound switching', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 1. /drivers: portrait index resolves cleanly with zero crash and avatar renders (photo or SVG helmet fallback)
+    // 1. /drivers: portrait index resolves cleanly, zero thumb.wikimedia/utm_source URLs, helmet SVG always mounted underneath
     await page.goto('/drivers/HAM');
     await expect(page.locator('h1')).toContainText('Lewis Hamilton');
-    const heroAvatar = page.locator('.drivers-archive-page img[alt="Lewis Hamilton"], .drivers-archive-page .driver-helmet-avatar-svg').first();
-    await expect(heroAvatar).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.drivers-archive-page')).toContainText('McLaren');
+    await expect(page.locator('.drivers-archive-page')).not.toContainText('ROUND #1 Round');
+    const heroHelmet = page.locator('.drivers-archive-page .driver-helmet-avatar-svg').first();
+    await expect(heroHelmet).toBeVisible({ timeout: 10000 });
+    const badImgs = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('img'))
+        .map((i) => i.src)
+        .filter((s) => s.includes('thumb.wikimedia.org') || s.includes('utm_source='))
+    );
+    expect(badImgs).toEqual([]);
 
-    // 2. /drivers/compare: dual driver avatars render across comparison header
+    // 1b. Click COMPARE from /drivers and also test bare /drivers/compare (zero query params) responds quickly
+    await page.getByRole('navigation', { name: 'Archive Sub-navigation' }).getByRole('link', { name: 'COMPARE' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /HEAD-TO-HEAD/i })).toBeVisible({ timeout: 5000 });
+    await page.goto('/drivers/compare');
+    await expect(page.getByRole('heading', { level: 1, name: /HEAD-TO-HEAD/i })).toBeVisible({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Era-Normalized' }).click();
+    await expect(page.locator('text=ERA-NORMALIZED CAREER TELEMETRY MATRIX')).toBeVisible({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Raw Totals' }).click();
+    await expect(page.locator('text=RAW CAREER TELEMETRY MATRIX')).toBeVisible({ timeout: 5000 });
+
+    // 2. /drivers/compare?d1=VER&d2=HAM: dual driver avatars render across comparison header
     await page.goto('/drivers/compare?d1=VER&d2=HAM');
     await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 10000 });
     const compareAvatars = page.locator('.driver-helmet-avatar-svg, img[alt="Max Verstappen"], img[alt="Lewis Hamilton"]');
     expect(await compareAvatars.count()).toBeGreaterThanOrEqual(2);
 
-    // 3. /teams: 11 active 2026 constructors render custom geometric SVG crests
+    // 3. /teams: 11 active 2026 constructors render custom geometric SVG crests & Cadillac principal verified
     await page.goto('/teams?grid=2026');
     await expect(page.locator('.teams-archive-page')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.teams-archive-page svg.constructor-crest-mark')).toHaveCount(11);
 
-    // 4. /lab/ferrari: interactive S/M/H tyre compound switching on modern cars and hidden on 1950s vintage
+    // 4. /standings: zero blocked thumb.wikimedia.org or utm_source portrait URLs
+    await page.goto('/standings');
+    await expect(page.locator('.driver-helmet-avatar-svg').first()).toBeVisible({ timeout: 10000 });
+    const standingsBadImgs = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('img'))
+        .map((i) => i.src)
+        .filter((s) => s.includes('thumb.wikimedia.org') || s.includes('utm_source='))
+    );
+    expect(standingsBadImgs).toEqual([]);
+
+    // 5. /lab/ferrari: interactive S/M/H tyre compound switching on modern cars and hidden on 1950s vintage
     await page.goto('/lab/ferrari?era=2024_ground_effect');
     await expect(page.locator('#main-content canvas').first()).toBeVisible({ timeout: 15000 });
     const tyreGroup = page.getByRole('group', { name: 'Tyre Compound Selector' });

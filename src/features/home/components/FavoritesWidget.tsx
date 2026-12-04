@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Star, Plus, X, User, Shield } from 'lucide-react';
+import { Star, X, User, Shield } from 'lucide-react';
 import { safeStorage } from '../../../utils/safeStorage';
 import { getAllDrivers, getAllTeams, getDriverById, getTeamById } from '../../../data/dataService';
 import type { Driver, Team } from '../../../types/f1';

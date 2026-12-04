@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import { beforeAll, afterEach, afterAll } from 'vitest';
 import { server } from './mocks/server';
+import './sqliteNodeBridge';
 
 // MSW Server lifecycle for 100% offline Vitest test execution
 beforeAll(() => {

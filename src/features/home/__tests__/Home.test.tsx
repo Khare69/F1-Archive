@@ -1,10 +1,19 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Home } from '../Home';
 import { ExperienceModeProvider } from '../../../contexts/ExperienceModeContext';
+
+const activeClients: QueryClient[] = [];
+
+afterEach(async () => {
+  cleanup();
+  await Promise.all(activeClients.map((c) => c.cancelQueries()));
+  for (const c of activeClients) c.clear();
+  activeClients.length = 0;
+});
 
 function renderHome(initialMode: 'beginner' | 'enthusiast' | 'developer' = 'enthusiast') {
   const queryClient = new QueryClient({
@@ -14,13 +23,14 @@ function renderHome(initialMode: 'beginner' | 'enthusiast' | 'developer' = 'enth
       },
     },
   });
+  activeClients.push(queryClient);
 
   localStorage.setItem('f1_archive_experience_mode', initialMode);
 
   return render(
     <QueryClientProvider client={queryClient}>
       <ExperienceModeProvider>
-        <MemoryRouter>
+        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <Home />
         </MemoryRouter>
       </ExperienceModeProvider>

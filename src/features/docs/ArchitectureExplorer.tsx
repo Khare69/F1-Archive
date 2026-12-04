@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Database, Cpu, Layers, BookOpen, ExternalLink, Terminal, Shield, CheckCircle } from 'lucide-react';
+import { Database, Cpu, Layers, BookOpen, Terminal, Shield, CheckCircle } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { sqlClient } from '../historian/sqlClient';

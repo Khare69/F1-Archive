@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 const pendingListeners = new Set<(active: boolean) => void>();
 let pendingSuspenseCount = 0;
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function notifySuspensePending(delta: 1 | -1): void {
   pendingSuspenseCount = Math.max(0, pendingSuspenseCount + delta);
   const active = pendingSuspenseCount > 0;
@@ -17,23 +18,23 @@ export const RouteProgressBar: React.FC = () => {
   const timerRef = useRef<number | null>(null);
   const isFirstRender = useRef(true);
 
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-  };
+  }, []);
 
-  const startBar = () => {
+  const startBar = useCallback(() => {
     clearTimers();
     setVisible(true);
     setProgress(35);
     timerRef.current = window.setTimeout(() => {
       setProgress(78);
     }, 80);
-  };
+  }, [clearTimers]);
 
-  const finishBar = () => {
+  const finishBar = useCallback(() => {
     clearTimers();
     setVisible(true);
     setProgress(100);
@@ -41,7 +42,7 @@ export const RouteProgressBar: React.FC = () => {
       setVisible(false);
       setProgress(0);
     }, 220);
-  };
+  }, [clearTimers]);
 
   // Trigger immediate progress bar feedback when clicking internal navigation links
   useEffect(() => {
@@ -76,7 +77,7 @@ export const RouteProgressBar: React.FC = () => {
       document.removeEventListener('click', handleClick, true);
       clearTimers();
     };
-  }, []);
+  }, [clearTimers, finishBar, startBar]);
 
   // Complete progress bar once React commits the new route
   useEffect(() => {
@@ -87,7 +88,7 @@ export const RouteProgressBar: React.FC = () => {
     if (pendingSuspenseCount === 0) {
       finishBar();
     }
-  }, [location.pathname, location.search]);
+  }, [finishBar, location.pathname, location.search]);
 
   if (!visible && progress === 0) return null;
 

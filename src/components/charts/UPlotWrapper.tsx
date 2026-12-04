@@ -36,6 +36,8 @@ export const UPlotWrapper: React.FC<UPlotWrapperProps> = ({
   const uplotRef = useRef<uPlot | null>(null);
   const cursorCallbackRef = useRef(onCursorIndexChange);
   cursorCallbackRef.current = onCursorIndexChange;
+  const initialDataRef = useRef(data);
+  initialDataRef.current = data;
   const [canRenderCanvas] = useState<boolean>(() => isCanvas2dSupported());
 
   useEffect(() => {
@@ -49,7 +51,7 @@ export const UPlotWrapper: React.FC<UPlotWrapperProps> = ({
     };
 
     try {
-      const plot = new uPlot(resolvedOpts, data, containerRef.current);
+      const plot = new uPlot(resolvedOpts, initialDataRef.current, containerRef.current);
       uplotRef.current = plot;
 
       plot.hooks.setCursor = plot.hooks.setCursor || [];

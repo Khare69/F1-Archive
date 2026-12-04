@@ -310,7 +310,7 @@ export function buildCircuitGeometries(
     const P_right = new THREE.Vector3().copy(P).addScaledVector(right, halfW);
 
     // Determine vertex color based on colorMode
-    let chosenColor = colorSec1;
+    let chosenColor: THREE.Color;
     if (colorMode === 'sectors') {
       if (t < 0.333) chosenColor = colorSec1;
       else if (t < 0.666) chosenColor = colorSec2;

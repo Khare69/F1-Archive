@@ -75,7 +75,6 @@ async function initDatabase(dbUrl: string = '/data/f1db-browser.sqlite'): Promis
   dbInstance = db;
 
   let tableCount = 0;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db.exec({
     sql: "SELECT COUNT(*) AS cnt FROM sqlite_master WHERE type = 'table';",
     rowMode: 'object',
@@ -127,7 +126,6 @@ function executeQuery(
 
     const rows: Record<string, unknown>[] = [];
     let count = 0;
-    const fetchLimit = maxRows + 1;
 
     while (stmt.step()) {
       count++;

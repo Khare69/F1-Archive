@@ -114,7 +114,7 @@ export function computeComparisonRows(
     formatter: (v: number | null) => string,
     higherIsBetter = true
   ): ComparisonMetricRow => {
-    let winner: 'left' | 'right' | 'tie' | 'none' = 'none';
+    let winner: 'left' | 'right' | 'tie' | 'none';
 
     if (lVal === null && rVal === null) {
       winner = 'tie';

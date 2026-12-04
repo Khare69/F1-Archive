@@ -1,5 +1,5 @@
 import React from 'react';
-import { Code, Terminal } from 'lucide-react';
+import { Terminal } from 'lucide-react';
 import { useExperienceMode } from '../../contexts/ExperienceModeContext';
 import { useInspectQuery, type InspectQueryPayload } from '../../contexts/InspectQueryContext';
 

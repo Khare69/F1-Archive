@@ -22,11 +22,8 @@ interface ConstructorsTableProps {
 
 type StandingsTableProps = DriversTableProps | ConstructorsTableProps;
 
-export const StandingsTable: React.FC<StandingsTableProps> = (props) => {
-  if (props.type === 'wdc') {
-    const { standings, maxPoints } = props;
-
-    const columns: ColumnDef<LiveDriverStanding, any>[] = useMemo(
+const WdcStandingsTable: React.FC<DriversTableProps> = ({ standings, maxPoints }) => {
+  const columns: ColumnDef<LiveDriverStanding>[] = useMemo(
       () => [
         {
           accessorKey: 'position',
@@ -129,22 +126,20 @@ export const StandingsTable: React.FC<StandingsTableProps> = (props) => {
       [maxPoints]
     );
 
-    return (
-      <TelemetryDataTable
-        data={standings}
-        columns={columns}
-        getRowTeamColor={(d) => getTeamById(d.constructorId)?.color || '#00D2FF'}
-        maxHeightPx={600}
-        emptyMessage="NO DRIVER STANDINGS DATA CURRENTLY AVAILABLE FOR THIS ROUND."
-        ariaLabel="Drivers World Championship Standings"
-      />
-    );
-  }
+  return (
+    <TelemetryDataTable
+      data={standings}
+      columns={columns}
+      getRowTeamColor={(d) => getTeamById(d.constructorId)?.color || '#00D2FF'}
+      maxHeightPx={600}
+      emptyMessage="NO DRIVER STANDINGS DATA CURRENTLY AVAILABLE FOR THIS ROUND."
+      ariaLabel="Drivers World Championship Standings"
+    />
+  );
+};
 
-  // Constructors (WCC)
-  const { standings, maxPoints } = props;
-
-  const constructorColumns: ColumnDef<LiveConstructorStanding, any>[] = useMemo(
+const WccStandingsTable: React.FC<ConstructorsTableProps> = ({ standings, maxPoints }) => {
+  const constructorColumns: ColumnDef<LiveConstructorStanding>[] = useMemo(
     () => [
       {
         accessorKey: 'position',
@@ -171,7 +166,6 @@ export const StandingsTable: React.FC<StandingsTableProps> = (props) => {
         cell: (info) => {
           const team = info.row.original;
           const localTeam = getTeamById(team.constructorId);
-          const teamColor = localTeam?.color || '#00D2FF';
 
           return (
             <div className="flex items-center gap-2">
@@ -250,3 +244,10 @@ export const StandingsTable: React.FC<StandingsTableProps> = (props) => {
     />
   );
 };
+
+export const StandingsTable: React.FC<StandingsTableProps> = (props) =>
+  props.type === 'wdc' ? (
+    <WdcStandingsTable {...props} />
+  ) : (
+    <WccStandingsTable {...props} />
+  );

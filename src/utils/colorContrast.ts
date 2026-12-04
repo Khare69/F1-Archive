@@ -80,7 +80,7 @@ function rgbToHsl({ r, g, b }: RGB): { h: number; s: number; l: number } {
 
   const d = max - min;
   const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h = 0;
+  let h: number;
 
   if (max === rn) {
     h = (gn - bn) / d + (gn < bn ? 6 : 0);

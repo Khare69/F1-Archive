@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Trophy, Award, ChevronRight } from 'lucide-react';
+import { Trophy, Award, ChevronRight } from 'lucide-react';
 import { resolveDataUrl } from '../../../services/archiveDataClient';
 
 interface HistoricalRace {
