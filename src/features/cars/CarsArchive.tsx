@@ -13,7 +13,8 @@ import { CanvasErrorBoundary } from './components/CanvasErrorBoundary';
 import { PerfDebugCollector } from './components/PerfDebugOverlay';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import type { ActiveAeroMode } from './components/Regulation2026Overlay';
-import { getCarEraSpec, type CarEraId } from './carEraRegistry';
+import { getCarEraSpec } from './carEraRegistry';
+import type { TyreCompound } from './carLiveryGenerator';
 import { CarSelectorBar } from './components/CarSelectorBar';
 import { CarSpecPanel } from './components/CarSpecPanel';
 import { CarViewportControls } from './components/CarViewportControls';
@@ -38,12 +39,12 @@ export const CarsArchive: React.FC = () => {
   const teams = getAllTeams();
   const { hasReducedMotion } = usePreferencesContext();
 
-  const [eraId, setEraId] = useQueryState(
-    'era',
-    parseAsStringLiteral([
-      '1950s_front_engine', '1988_turbo', '2004_v10', '2024_ground_effect', '2026_active_aero',
-    ] as const).withDefault('2024_ground_effect')
-  );
+  const [eraId, setEraId] = useQueryState('era', parseAsStringLiteral([
+    '1950s_front_engine', '1988_turbo', '2004_v10', '2024_ground_effect', '2026_active_aero',
+  ] as const).withDefault('2024_ground_effect'));
+  const [tyreCompound, setTyreCompound] = useQueryState('tyre', parseAsStringLiteral([
+    'soft', 'medium', 'hard', 'inter', 'wet',
+  ] as const).withDefault('soft'));
 
   const eraSpec = getCarEraSpec(eraId);
   const selectedTeam = getTeamById(teamId) || teams[0];
@@ -71,16 +72,8 @@ export const CarsArchive: React.FC = () => {
     (hotspot: CarHotspot) => {
       setSelectedHotspot(hotspot);
       if (controlsRef.current) {
-        const { position, target } = hotspot.cameraTarget;
-        controlsRef.current.setLookAt(
-          position[0],
-          position[1],
-          position[2],
-          target[0],
-          target[1],
-          target[2],
-          !hasReducedMotion
-        );
+        const { position: p, target: t } = hotspot.cameraTarget;
+        controlsRef.current.setLookAt(p[0], p[1], p[2], t[0], t[1], t[2], !hasReducedMotion);
       }
     },
     [hasReducedMotion]
@@ -88,14 +81,10 @@ export const CarsArchive: React.FC = () => {
 
   const handleResetCamera = useCallback(() => {
     setSelectedHotspot(null);
-    if (controlsRef.current) {
-      controlsRef.current.setLookAt(3.6, 1.3, 3.1, 0, 0.25, 0, !hasReducedMotion);
-    }
+    controlsRef.current?.setLookAt(3.6, 1.3, 3.1, 0, 0.25, 0, !hasReducedMotion);
   }, [hasReducedMotion]);
 
-  const handleToggleAutoRotate = () => {
-    setIsAutoRotating((prev) => !prev);
-  };
+  const handleToggleAutoRotate = () => setIsAutoRotating((prev) => !prev);
 
   const isAutoRotateActive =
     isAutoRotating && !isInteracting && !showAero && !hoveredPart && !hasReducedMotion;
@@ -163,6 +152,9 @@ export const CarsArchive: React.FC = () => {
                   }
                   showHotspots={showHotspots}
                   onToggleHotspots={() => setShowHotspots(!showHotspots)}
+                  showTyreSelector={eraSpec.id !== '1950s_front_engine'}
+                  tyreCompound={tyreCompound as TyreCompound}
+                  onSelectTyreCompound={(c) => setTyreCompound(c)}
                 />
               </div>
 
@@ -199,6 +191,7 @@ export const CarsArchive: React.FC = () => {
                       onHoverPart={setHoveredPart}
                       is2026Inspector={eraSpec.id === '2026_active_aero'}
                       activeAeroMode={activeAeroMode}
+                      tyreCompound={tyreCompound as TyreCompound}
                     />
 
                     {showHotspots && (

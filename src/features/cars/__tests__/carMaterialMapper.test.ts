@@ -7,6 +7,7 @@ import {
   createEraCarMaterials,
   disposeCarMaterials,
 } from '../carMaterialMapper';
+import { getCarEraSpec } from '../carEraRegistry';
 
 describe('carMaterialMapper', () => {
   describe('Canonical Zone Resolution', () => {
@@ -84,24 +85,45 @@ describe('carMaterialMapper', () => {
       expect(tire.metalness).toBeLessThan(0.1);
     });
 
-    it('attaches livery textures when provided and disposes cleanly', () => {
+    it('attaches livery, carbon bump, and tyre sidewall textures and calibrates vintage 1950s enamel', () => {
       const fakeTexture = new THREE.Texture();
+      const fakeBump = new THREE.Texture();
+      const fakeTyre = new THREE.Texture();
       const liveryTextures = {
         liveryMap: fakeTexture as unknown as THREE.CanvasTexture,
         carbonRoughnessMap: fakeTexture as unknown as THREE.CanvasTexture,
+        carbonBumpMap: fakeBump as unknown as THREE.CanvasTexture,
+        tyreSidewallMap: fakeTyre as unknown as THREE.CanvasTexture,
         dispose: vi.fn(),
       };
 
       const materials = createEraCarMaterials({
         team: 'mclaren',
+        eraSpec: getCarEraSpec('2024_ground_effect'),
         liveryTextures,
       });
 
       const bodyPrimary = materials.body_primary as THREE.MeshPhysicalMaterial;
       expect(bodyPrimary.map).toBe(fakeTexture);
+      expect(bodyPrimary.clearcoat).toBe(1.0);
+      expect(bodyPrimary.clearcoatRoughness).toBe(0.08);
 
       const carbonExposed = materials.carbon_exposed as THREE.MeshStandardMaterial;
       expect(carbonExposed.roughnessMap).toBe(fakeTexture);
+      expect(carbonExposed.bumpMap).toBe(fakeBump);
+      expect(carbonExposed.bumpScale).toBe(0.008);
+
+      const tire = materials.tire_sidewall as THREE.MeshStandardMaterial;
+      expect(tire.map).toBe(fakeTyre);
+
+      const vintageMaterials = createEraCarMaterials({
+        team: 'ferrari',
+        eraSpec: getCarEraSpec('1950s_front_engine'),
+      });
+      const vintageBody = vintageMaterials.body_primary as THREE.MeshPhysicalMaterial;
+      expect(vintageBody.clearcoat).toBe(0.72);
+      expect(vintageBody.clearcoatRoughness).toBe(0.14);
+      disposeCarMaterials(vintageMaterials);
 
       // Test deterministic disposal
       const disposeSpies = Object.values(materials).map((m) => vi.spyOn(m, 'dispose'));

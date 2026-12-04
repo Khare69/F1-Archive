@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import type { Team } from '../../types/f1';
 import type { CarEraSpec } from './carEraRegistry';
-import type { GeneratedLiveryTextures, TeamLike } from './carLiveryGenerator';
+import type { GeneratedLiveryTextures, TeamLike, TyreCompound } from './carLiveryGenerator';
 import {
   resolveCanonicalTeamId,
   CONSTRUCTOR_EMBLEMS,
@@ -148,6 +147,7 @@ export interface EraCarMaterialsConfig {
   team: TeamLike;
   eraSpec?: CarEraSpec;
   liveryTextures?: GeneratedLiveryTextures;
+  tyreCompound?: TyreCompound;
 }
 
 /**
@@ -156,26 +156,30 @@ export interface EraCarMaterialsConfig {
  */
 export function createEraCarMaterials({
   team,
+  eraSpec,
   liveryTextures,
 }: EraCarMaterialsConfig): Record<CanonicalMaterialZone, THREE.Material> {
   const colors = resolveColors(team);
+  const isVintage = eraSpec?.id === '1950s_front_engine';
+  const clearcoat = isVintage ? 0.72 : 1.0;
+  const clearcoatRoughness = isVintage ? 0.14 : 0.08;
 
   const bodyPrimary = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(colors.primary),
-    metalness: 0.78,
-    roughness: 0.16,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    color: new THREE.Color(liveryTextures?.liveryMap ? '#FFFFFF' : colors.primary),
+    metalness: isVintage ? 0.45 : 0.78,
+    roughness: isVintage ? 0.24 : 0.16,
+    clearcoat,
+    clearcoatRoughness,
     reflectivity: 1.0,
     map: liveryTextures?.liveryMap ?? null,
   });
 
   const bodyAccent = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(colors.secondary),
-    metalness: 0.8,
-    roughness: 0.2,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.08,
+    metalness: isVintage ? 0.48 : 0.8,
+    roughness: isVintage ? 0.24 : 0.2,
+    clearcoat,
+    clearcoatRoughness,
   });
 
   const carbonExposed = new THREE.MeshStandardMaterial({
@@ -183,6 +187,8 @@ export function createEraCarMaterials({
     metalness: 0.18,
     roughness: 0.65,
     roughnessMap: liveryTextures?.carbonRoughnessMap ?? null,
+    bumpMap: liveryTextures?.carbonBumpMap ?? null,
+    bumpScale: 0.008,
   });
 
   const frontWing = new THREE.MeshPhysicalMaterial({
@@ -208,9 +214,10 @@ export function createEraCarMaterials({
   });
 
   const tireSidewall = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#16181D'),
+    color: new THREE.Color(liveryTextures?.tyreSidewallMap ? '#FFFFFF' : '#16181D'),
     metalness: 0.04,
     roughness: 0.88,
+    map: liveryTextures?.tyreSidewallMap ?? null,
   });
 
   const brakeDisc = new THREE.MeshStandardMaterial({

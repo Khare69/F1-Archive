@@ -9,7 +9,7 @@ import {
   createEraCarMaterials,
   disposeCarMaterials,
 } from './carMaterialMapper';
-import { getTeamLiveryTextures } from './carLiveryGenerator';
+import { getTeamLiveryTextures, type TyreCompound } from './carLiveryGenerator';
 import type { CarEraSpec } from './carEraRegistry';
 import { Regulation2026Overlay, type ActiveAeroMode } from './components/Regulation2026Overlay';
 import { disposeObject3D } from '../../utils/webglDisposal';
@@ -30,6 +30,7 @@ interface InteractiveCarModelProps {
   activeAeroMode?: ActiveAeroMode;
   eraSpec?: CarEraSpec;
   modelUrl?: string;
+  tyreCompound?: TyreCompound;
 }
 
 const ASSETS_BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_ASSETS_BASE_URL) || '/';
@@ -44,6 +45,7 @@ export const InteractiveCarModel: React.FC<InteractiveCarModelProps> = ({
   activeAeroMode = 'corner',
   eraSpec,
   modelUrl = eraSpec?.modelPath ?? DEFAULT_MODEL_URL,
+  tyreCompound = 'soft',
 }) => {
   const groupRef = useRef<THREE.Group>(null);
   const frontFlapRef = useRef<THREE.Object3D | null>(null);
@@ -55,8 +57,11 @@ export const InteractiveCarModel: React.FC<InteractiveCarModelProps> = ({
   // Clone the scene and apply component-specific clearcoat PBR materials & procedural liveries
   const { clone: clonedScene, materials, liveryTextures } = useMemo(() => {
     const clone = scene.clone(true);
-    const liveryTextures = getTeamLiveryTextures(team);
-    const materials = createEraCarMaterials({ team, eraSpec, liveryTextures });
+    const liveryTextures = getTeamLiveryTextures(team, {
+      eraId: eraSpec?.id,
+      tyreCompound: eraSpec?.id === '1950s_front_engine' ? 'vintage' : tyreCompound,
+    });
+    const materials = createEraCarMaterials({ team, eraSpec, liveryTextures, tyreCompound });
 
     frontFlapRef.current = null;
     rearFlapRef.current = null;
@@ -92,7 +97,7 @@ export const InteractiveCarModel: React.FC<InteractiveCarModelProps> = ({
     clone.position.set(0, 0, 0);
 
     return { clone, materials, liveryTextures };
-  }, [scene, team, eraSpec]);
+  }, [scene, team, eraSpec, tyreCompound]);
 
   // Deterministically dispose locally created cloned materials & procedural textures on team change/unmount
   // (skipGeometries: true protects useGLTF's cached shared BufferGeometry primitives!)
