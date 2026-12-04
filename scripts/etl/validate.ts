@@ -74,6 +74,8 @@ export const SeasonSchema = z.object({
   races: z.number().min(0),
   championDriverId: z.string().nullable(),
   championDriver: z.string(),
+  championDriverTeamId: z.string().nullable().optional(),
+  championDriverTeam: z.string().optional(),
   championTeamId: z.string().nullable(),
   championTeam: z.string(),
   notableEvents: z.array(z.string()),

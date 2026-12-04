@@ -18,6 +18,10 @@ describe('Driver Portraits ETL', () => {
     expect(isValidPortraitUrl('https://upload.wikimedia.org/wikipedia/commons/b/b4/Question_book-new.svg')).toBe(false);
     expect(isValidPortraitUrl('https://upload.wikimedia.org/wikipedia/commons/c/c1/No_image_available.png')).toBe(false);
     expect(isValidPortraitUrl('https://upload.wikimedia.org/wikipedia/commons/d/d2/Ambox_important.png')).toBe(false);
+    expect(isValidPortraitUrl('https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Senna.jpg/250px-Senna.jpg')).toBe(false);
+    expect(
+      isValidPortraitUrl('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Senna.jpg/250px-Senna.jpg?utm_source=en.wikipedia.org')
+    ).toBe(false);
     expect(isValidPortraitUrl('')).toBe(false);
     expect(isValidPortraitUrl(null)).toBe(false);
   });
@@ -65,6 +69,9 @@ describe('Driver Portraits ETL', () => {
       expect(Object.keys(parsed.data).length).toBeGreaterThanOrEqual(80);
       for (const entry of Object.values(parsed.data)) {
         expect(isValidPortraitUrl(entry.url)).toBe(true);
+        expect(entry.url.startsWith('https://upload.wikimedia.org/')).toBe(true);
+        expect(entry.url).not.toContain('thumb.wikimedia.org');
+        expect(entry.url).not.toContain('utm_source=');
       }
     }
   });

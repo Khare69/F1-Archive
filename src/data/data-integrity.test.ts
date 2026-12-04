@@ -118,6 +118,16 @@ describe('F1DB Historical Data Integrity & Invariants', () => {
       const sauber = getTeamById('sauber');
       expect(sauber).toBeDefined();
       expect(sauber?.isActive2026).toBe(false);
+
+      // Assert Cadillac 2026 principal is verified (not placeholder)
+      const cadillac = getTeamById('cadillac');
+      expect(cadillac?.principal).toBe('Graeme Lowdon');
+
+      // Assert Lewis Hamilton's 2008 WDC lists McLaren (distinct from 2008 WCC Ferrari)
+      const s2008 = getSeasonByYear(2008);
+      expect(s2008?.championDriver).toContain('Hamilton');
+      expect(s2008?.championDriverTeam).toContain('McLaren');
+      expect(s2008?.championDriverTeam).not.toContain('Ferrari');
     });
 
     it('should contain at least 20 active 2026 drivers (never regressing to 0)', () => {

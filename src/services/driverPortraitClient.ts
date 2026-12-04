@@ -27,13 +27,29 @@ const INVALID_FRAGMENTS = [
   'symbol_',
   'padlock',
   'disambig',
+  'thumb.wikimedia.org',
+  'utm_source=',
 ];
+
+function isAllowedPortraitUrl(url?: string | null): url is string {
+  if (!url || typeof url !== 'string') return false;
+  const lower = url.toLowerCase();
+  if (!lower.startsWith('https://')) return false;
+  return !INVALID_FRAGMENTS.some((f) => lower.includes(f));
+}
 
 export async function fetchDriverPortraitsMap(): Promise<DriverPortraitsMap> {
   try {
     const res = await fetch(resolveDataUrl('/data/index/driver-portraits.json'));
     if (!res.ok) return {};
-    return (await res.json()) as DriverPortraitsMap;
+    const raw = (await res.json()) as DriverPortraitsMap;
+    const filtered: DriverPortraitsMap = {};
+    for (const [key, entry] of Object.entries(raw)) {
+      if (entry && isAllowedPortraitUrl(entry.url)) {
+        filtered[key] = entry;
+      }
+    }
+    return filtered;
   } catch {
     return {};
   }
@@ -58,14 +74,25 @@ export function resolvePortraitFromMap(
   opts: { driverId?: string; driverCode?: string | null; driverName?: string }
 ): DriverPortraitEntry | null {
   if (!map) return null;
-  if (opts.driverId && map[opts.driverId]) return map[opts.driverId];
-  if (opts.driverCode && map[opts.driverCode]) return map[opts.driverCode];
+  const pick = (candidate?: DriverPortraitEntry) =>
+    candidate && isAllowedPortraitUrl(candidate.url) ? candidate : null;
+
+  if (opts.driverId) {
+    const found = pick(map[opts.driverId]);
+    if (found) return found;
+  }
+  if (opts.driverCode) {
+    const found = pick(map[opts.driverCode]);
+    if (found) return found;
+  }
 
   const resolved = getDriverById(opts.driverId || opts.driverCode || opts.driverName);
   if (resolved) {
-    if (map[resolved.id]) return map[resolved.id];
-    if (resolved.slug && map[resolved.slug]) return map[resolved.slug];
-    if (resolved.code && map[resolved.code]) return map[resolved.code];
+    return (
+      pick(map[resolved.id]) ||
+      (resolved.slug ? pick(map[resolved.slug]) : null) ||
+      (resolved.code ? pick(map[resolved.code]) : null)
+    );
   }
   return null;
 }
@@ -80,24 +107,34 @@ function isTestOrOfflineEnvironment(): boolean {
 
 async function fetchSingleWikipediaPortrait(driverName: string): Promise<DriverPortraitEntry | null> {
   if (isTestOrOfflineEnvironment() || !driverName.trim()) return null;
-  const cleanTitle = driverName.trim().replace(/\s+/g, '_');
+  const cleanName = driverName.trim();
 
-  for (const title of [cleanTitle, `${cleanTitle}_(racing_driver)`]) {
+  for (const title of [cleanName, `${cleanName} (racing driver)`]) {
     try {
-      const res = await fetch(
-        `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`,
-        { headers: { Accept: 'application/json' } }
-      );
+      const endpoint =
+        `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}` +
+        '&prop=pageimages|info|extracts&inprop=url&exintro=1&explaintext=1&exsentences=3&pithumbsize=240&pilicense=free&redirects=1&format=json&origin=*';
+      const res = await fetch(endpoint, { headers: { Accept: 'application/json' } });
       if (!res.ok) continue;
       const data = (await res.json()) as {
-        type?: string;
-        description?: string;
-        extract?: string;
-        thumbnail?: { source?: string };
-        content_urls?: { desktop?: { page?: string } };
+        query?: {
+          pages?: Record<
+            string,
+            {
+              missing?: boolean;
+              title?: string;
+              extract?: string;
+              fullurl?: string;
+              thumbnail?: { source?: string };
+            }
+          >;
+        };
       };
-      if (data.type === 'disambiguation') continue;
-      const blurb = `${data.description || ''} ${data.extract || ''}`.toLowerCase();
+      const pages = data.query?.pages ? Object.values(data.query.pages) : [];
+      const page = pages.find((p) => !p.missing && p.thumbnail?.source);
+      if (!page) continue;
+
+      const blurb = `${page.title || ''} ${page.extract || ''}`.toLowerCase();
       if (
         !blurb.includes('formula one') &&
         !blurb.includes('formula 1') &&
@@ -106,13 +143,27 @@ async function fetchSingleWikipediaPortrait(driverName: string): Promise<DriverP
       ) {
         continue;
       }
-      const thumb = data.thumbnail?.source;
-      if (!thumb || INVALID_FRAGMENTS.some((f) => thumb.toLowerCase().includes(f))) continue;
+      const rawThumb = page.thumbnail?.source;
+      if (!rawThumb) continue;
+      let thumb = rawThumb;
+      try {
+        const parsed = new URL(rawThumb);
+        if (parsed.hostname === 'thumb.wikimedia.org') {
+          parsed.hostname = 'upload.wikimedia.org';
+        }
+        for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) {
+          parsed.searchParams.delete(key);
+        }
+        thumb = parsed.toString();
+      } catch {
+        continue;
+      }
+      if (!isAllowedPortraitUrl(thumb) || !thumb.startsWith('https://upload.wikimedia.org/')) continue;
       return {
         url: thumb,
         sourceUrl:
-          data.content_urls?.desktop?.page ||
-          `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`,
+          page.fullurl ||
+          `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/\s+/g, '_'))}`,
         license: 'Wikimedia Commons / Wikipedia (CC-BY-SA)',
       };
     } catch {

@@ -24,7 +24,7 @@ describe('DriverAvatar', () => {
       license: 'CC-BY-SA',
     });
 
-    renderWithQuery(
+    const { container } = renderWithQuery(
       <DriverAvatar
         driverId="HAM"
         driverName="Lewis Hamilton"
@@ -34,12 +34,18 @@ describe('DriverAvatar', () => {
       />
     );
 
+    // SVG helmet stays rendered immediately underneath before image finishes loading
+    expect(container.querySelector('.driver-helmet-avatar-svg')).toBeInTheDocument();
     const img = screen.getByRole('img', { name: 'Lewis Hamilton' }) as HTMLImageElement;
     expect(img).toBeInTheDocument();
     expect(img.src).toContain('320px-Hamilton.jpg');
     expect(img.className).toContain('object-cover');
     expect(img.className).toContain('object-top');
+    expect(img.className).toContain('opacity-0');
     expect(img.getAttribute('referrerpolicy') ?? img.referrerPolicy).toBe('no-referrer');
+
+    fireEvent.load(img);
+    expect(img.className).toContain('opacity-100');
   });
 
   it('falls back seamlessly to SVG helmet avatar when image onError fires', () => {

@@ -60,7 +60,25 @@ export function isValidPortraitUrl(url?: string | null): boolean {
   const trimmed = url.trim();
   if (!trimmed.startsWith('https://') && !trimmed.startsWith('http://')) return false;
   const lower = trimmed.toLowerCase();
+  if (lower.includes('thumb.wikimedia.org') || lower.includes('utm_source=')) {
+    return false;
+  }
   return !INVALID_URL_FRAGMENTS.some((frag) => lower.includes(frag));
+}
+
+export function sanitizePortraitUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === 'thumb.wikimedia.org') {
+      parsed.hostname = 'upload.wikimedia.org';
+    }
+    for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) {
+      parsed.searchParams.delete(key);
+    }
+    return parsed.toString();
+  } catch {
+    return url;
+  }
 }
 
 export function normalizeThumbnailWidth(url: string, maxWidth = 320): string {
@@ -108,23 +126,27 @@ export function selectTargetDrivers(
   return Array.from(byId.values());
 }
 
-interface WikiSummaryResponse {
-  type?: string;
-  description?: string;
-  extract?: string;
-  thumbnail?: {
-    source?: string;
-    width?: number;
-    height?: number;
-  };
-  content_urls?: {
-    desktop?: { page?: string };
+interface WikiActionQueryResponse {
+  query?: {
+    pages?: Record<
+      string,
+      {
+        missing?: boolean;
+        title?: string;
+        extract?: string;
+        fullurl?: string;
+        thumbnail?: {
+          source?: string;
+          width?: number;
+          height?: number;
+        };
+      }
+    >;
   };
 }
 
-function isRacingPersonSummary(data: WikiSummaryResponse): boolean {
-  if (!data || data.type === 'disambiguation') return false;
-  const text = `${data.description || ''} ${data.extract || ''}`.toLowerCase();
+function isRacingPersonExtract(title: string, extract?: string): boolean {
+  const text = `${title} ${extract || ''}`.toLowerCase();
   return (
     text.includes('formula one') ||
     text.includes('formula 1') ||
@@ -136,13 +158,51 @@ function isRacingPersonSummary(data: WikiSummaryResponse): boolean {
   );
 }
 
+async function verifyImageRespondsOk(url: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const head = await fetch(url, {
+        method: 'HEAD',
+        headers: { 'User-Agent': USER_AGENT },
+      });
+      if (head.status === 429) {
+        await sleep(1500 * (attempt + 1));
+        continue;
+      }
+      if (head.ok) {
+        const ct = head.headers.get('content-type') || '';
+        return !ct || ct.startsWith('image/');
+      }
+      if (head.status === 405 || head.status === 403) {
+        const getRes = await fetch(url, {
+          method: 'GET',
+          headers: { 'User-Agent': USER_AGENT, Range: 'bytes=0-1' },
+        });
+        if (getRes.status === 429) {
+          await sleep(1500 * (attempt + 1));
+          continue;
+        }
+        const ct = getRes.headers.get('content-type') || '';
+        return getRes.ok && (!ct || ct.startsWith('image/'));
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 async function fetchPortraitForDriver(
   driver: DriverIndexRecord
 ): Promise<DriverPortraitEntry | null> {
   const candidates = buildWikipediaTitleCandidates(driver.name);
 
   for (const title of candidates) {
-    const endpoint = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
+    const cleanTitle = title.replace(/_/g, ' ');
+    const endpoint =
+      `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(cleanTitle)}` +
+      '&prop=pageimages|info|extracts&inprop=url&exintro=1&explaintext=1&exsentences=3&pithumbsize=250&redirects=1&format=json&origin=*';
     try {
       const res = await fetch(endpoint, {
         headers: {
@@ -152,19 +212,23 @@ async function fetchPortraitForDriver(
       });
       if (!res.ok) continue;
 
-      const data = (await res.json()) as WikiSummaryResponse;
-      if (!isRacingPersonSummary(data)) continue;
+      const data = (await res.json()) as WikiActionQueryResponse;
+      const pages = data.query?.pages ? Object.values(data.query.pages) : [];
+      const page = pages.find((p) => !p.missing && p.thumbnail?.source);
+      if (!page) continue;
+      if (!isRacingPersonExtract(page.title || cleanTitle, page.extract)) continue;
 
-      const thumbUrl = data.thumbnail?.source;
-      if (!isValidPortraitUrl(thumbUrl)) continue;
+      const sanitized = sanitizePortraitUrl(page.thumbnail!.source!);
+      if (!sanitized.startsWith('https://upload.wikimedia.org/')) continue;
+      if (!isValidPortraitUrl(sanitized)) continue;
 
-      const normalizedUrl = normalizeThumbnailWidth(thumbUrl!, 320);
+      if (!(await verifyImageRespondsOk(sanitized))) continue;
+
       const sourceUrl =
-        data.content_urls?.desktop?.page ||
-        `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`;
+        page.fullurl || `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`;
 
       return {
-        url: normalizedUrl,
+        url: sanitized,
         sourceUrl,
         license: 'CC-BY-SA',
       };
@@ -195,13 +259,19 @@ export async function runSyncPortraits(): Promise<DriverPortraitsMap> {
     }
   }
 
-  const pending = targets.filter((d) => !(d.id in cache));
+  const pending = targets.filter((d) => {
+    if (!(d.id in cache)) return true;
+    const cached = cache[d.id];
+    // Re-fetch any cached entry whose URL is invalid, non-upload host, or missed due to transient rate limit
+    if (cached === null) return true;
+    return !isValidPortraitUrl(cached.url) || !cached.url.startsWith('https://upload.wikimedia.org/');
+  });
   console.log(
     `[sync:portraits] Target drivers: ${targets.length} | Cached: ${targets.length - pending.length} | Fetching: ${pending.length}`
   );
 
-  // Polite worker pool (concurrency <= 4, 120ms spacing per slot)
-  const concurrency = 4;
+  // Polite worker pool (concurrency = 2, 350ms spacing) to avoid Wikimedia 429 rate-limits
+  const concurrency = 2;
   let cursor = 0;
 
   async function worker() {
@@ -213,7 +283,7 @@ export async function runSyncPortraits(): Promise<DriverPortraitsMap> {
       if ((idx + 1) % 25 === 0 || idx === pending.length - 1) {
         console.log(`[sync:portraits] Progress: ${idx + 1}/${pending.length}`);
       }
-      await sleep(120);
+      await sleep(350);
     }
   }
 

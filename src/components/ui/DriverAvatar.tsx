@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { getDriverById } from '../../data/dataService';
 import { useDriverPortrait } from '../../services/driverPortraitClient';
 import { DriverHelmetAvatar } from '../FallbackImage/DriverHelmetAvatar';
@@ -32,7 +32,8 @@ export const DriverAvatar: React.FC<DriverAvatarProps> = ({
   className = '',
   allowLiveLookup = false,
 }) => {
-  const [hasError, setHasError] = useState(false);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   const entry = useDriverPortrait({
     driverId,
@@ -42,10 +43,9 @@ export const DriverAvatar: React.FC<DriverAvatarProps> = ({
   });
 
   const portraitUrl = entry?.url ?? null;
-
-  useEffect(() => {
-    setHasError(false);
-  }, [portraitUrl, driverId, driverName]);
+  const hasError = Boolean(portraitUrl && failedUrl === portraitUrl);
+  const isLoaded = Boolean(portraitUrl && loadedUrl === portraitUrl && !hasError);
+  const showImage = Boolean(portraitUrl && !hasError);
 
   const driverMeta = getDriverById(driverId || driverCode || driverName);
   const effectiveCode =
@@ -69,24 +69,28 @@ export const DriverAvatar: React.FC<DriverAvatarProps> = ({
       }}
       data-testid="driver-avatar"
     >
-      {portraitUrl && !hasError ? (
+      {/* Helmet SVG stays mounted underneath so zero blank dark squares ever render */}
+      <DriverHelmetAvatar
+        accentColor={teamColor}
+        driverCode={effectiveCode}
+        driverNumber={driverMeta?.number}
+        championships={driverMeta?.championships}
+        alt={driverName}
+        isDecorative={showImage}
+        className="w-full h-full"
+      />
+      {showImage && portraitUrl && (
         <img
           src={portraitUrl}
           alt={driverName}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => setHasError(true)}
-          className="w-full h-full object-cover object-top"
-        />
-      ) : (
-        <DriverHelmetAvatar
-          accentColor={teamColor}
-          driverCode={effectiveCode}
-          driverNumber={driverMeta?.number}
-          championships={driverMeta?.championships}
-          alt={driverName}
-          className="w-full h-full"
+          onLoad={() => setLoadedUrl(portraitUrl)}
+          onError={() => setFailedUrl(portraitUrl)}
+          className={`absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-200 ${
+            isLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       )}
     </div>

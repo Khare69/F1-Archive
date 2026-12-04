@@ -34,6 +34,8 @@ export interface Team {
 }
 
 export interface RaceFinish {
+  year?: number;
+  round?: number;
   race: string;
   position: number | string;
 }
@@ -70,6 +72,8 @@ export interface Season {
   championDriver: string;
   championTeam: string;
   championDriverId?: string | null;
+  championDriverTeamId?: string | null;
+  championDriverTeam?: string;
   championTeamId?: string | null;
   notableEvents: string[];
   recordsBroken: string[];
