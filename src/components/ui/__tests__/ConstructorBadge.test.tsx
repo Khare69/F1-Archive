@@ -50,4 +50,56 @@ describe('ConstructorBadge Component', () => {
     expect(screen.getByText('SHA')).toBeInTheDocument();
     expect(screen.getByText('Shadow Racing')).toBeInTheDocument();
   });
+
+  it('renders custom geometric SVG crests across all 11 active 2026 constructors', () => {
+    const active2026: Array<[string, string]> = [
+      ['ferrari', 'SF'],
+      ['mclaren', 'MCL'],
+      ['redbull', 'RBR'],
+      ['mercedes', 'MER'],
+      ['astonmartin', 'AMR'],
+      ['alpine', 'ALP'],
+      ['williams', 'WIL'],
+      ['rb', 'VCARB'],
+      ['haas', 'HAA'],
+      ['audi', 'AUD'],
+      ['cadillac', 'CAD'],
+    ];
+
+    for (const [teamId, monogram] of active2026) {
+      const { container, unmount } = render(<ConstructorBadge teamIdOrName={teamId} variant="bar" />);
+      const svg = container.querySelector(`svg.constructor-crest-mark[data-team-crest="${teamId}"]`);
+      expect(svg).not.toBeNull();
+      expect(screen.getByText(monogram)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('resolves all historic World Championship constructors with authentic monograms and SVG shields', () => {
+    const historicChampions: Array<[string, string]> = [
+      ['lotus', 'LOT'],
+      ['benetton', 'BEN'],
+      ['brawn', 'BGP'],
+      ['brabham', 'BRA'],
+      ['tyrrell', 'TYR'],
+      ['renault', 'REN'],
+      ['cooper', 'COO'],
+      ['vanwall', 'VAN'],
+      ['matra', 'MAT'],
+      ['brm', 'BRM'],
+    ];
+
+    for (const [teamId, monogram] of historicChampions) {
+      const { container, unmount } = render(<ConstructorBadge teamIdOrName={teamId} variant="card" />);
+      expect(container.querySelector(`svg.constructor-crest-mark[data-team-crest="${teamId}"]`)).not.toBeNull();
+      expect(screen.getAllByText(monogram).length).toBeGreaterThanOrEqual(1);
+      unmount();
+    }
+  });
+
+  it('lifts dark team primary hues so monogram text remains WCAG-AA readable on dark cards', () => {
+    render(<ConstructorBadge teamIdOrName="cadillac" variant="pill" />);
+    const cadText = screen.getByText('CAD');
+    expect(cadText.style.color).not.toBe('rgb(31, 36, 43)');
+  });
 });

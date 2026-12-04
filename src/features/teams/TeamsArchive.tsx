@@ -17,6 +17,7 @@ import { StatCard } from '../../components/StatCard/StatCard';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { TelemetryDataTable } from '../../components/ui/TelemetryDataTable';
 import { CopyShareLinkButton } from '../../components/ui/CopyShareLinkButton';
+import { ConstructorCrestMark } from '../../components/ui/ConstructorCrestMark';
 import { ensureReadableTextColor } from '../../utils/colorContrast';
 
 export const TeamsArchive: React.FC = () => {
@@ -85,7 +86,8 @@ export const TeamsArchive: React.FC = () => {
           const t = info.row.original;
           return (
             <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-100 text-xs tracking-tight">
+              <ConstructorCrestMark teamIdOrName={t.id} className="w-5 h-5 shrink-0" />
+              <span className="font-bold text-slate-100 text-xs tracking-tight truncate">
                 {t.name}
               </span>
             </div>

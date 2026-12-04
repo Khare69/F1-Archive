@@ -5,6 +5,7 @@ import type { LiveDriverStanding, LiveConstructorStanding } from '../../types/f1
 import { getTeamById, getDriverById } from '../../data/dataService';
 import { TelemetryDataTable } from '../../components/ui/TelemetryDataTable';
 import { DriverAvatar } from '../../components/ui/DriverAvatar';
+import { ConstructorCrestMark } from '../../components/ui/ConstructorCrestMark';
 import { ensureReadableTextColor } from '../../utils/colorContrast';
 
 interface DriversTableProps {
@@ -174,6 +175,11 @@ export const StandingsTable: React.FC<StandingsTableProps> = (props) => {
 
           return (
             <div className="flex items-center gap-2">
+              <ConstructorCrestMark
+                teamIdOrName={localTeam?.id || team.constructorId || team.constructorName}
+                isDecorative
+                className="w-5 h-5 shrink-0"
+              />
               <span className="font-bold text-slate-100 text-sm tracking-tight">
                 {localTeam ? (
                   <Link to={`/teams/${localTeam.id}`} className="hover:text-cyan-400 transition-colors">
