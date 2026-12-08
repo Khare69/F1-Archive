@@ -119,4 +119,49 @@ describe('TelemetryHub', () => {
       screen.getByText(/Theoretical 2026 active aero & manual override simulation for the Circuito de Madrid/i)
     ).toBeInTheDocument();
   });
+
+  it('does not pause or reset playback when changing speed or toggling loop mid-lap', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/telemetry" element={<TelemetryHub />} />
+      </Routes>,
+      '/telemetry'
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Play Ghost Lap/i })).toBeInTheDocument();
+    });
+
+    // Seek forward to 25s via timeline scrubber slider and start playing
+    const slider = screen.getByRole('slider', { name: /Lap Telemetry Timeline Scrubber/i }) as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: /Play Ghost Lap/i }));
+
+    expect(screen.getByRole('button', { name: /Pause Ghost Lap/i })).toBeInTheDocument();
+    const timeBefore = Number(slider.value);
+    expect(timeBefore).toBeGreaterThan(10);
+
+    // Switch playback speed to 2x and toggle loop
+    fireEvent.click(screen.getByRole('button', { name: /Playback speed 2x/i }));
+    fireEvent.click(screen.getByRole('button', { name: /LOOP/i }));
+
+    // Playback must stay active and not reset back to 0
+    expect(screen.getByRole('button', { name: /Pause Ghost Lap/i })).toBeInTheDocument();
+    expect(Number(slider.value)).toBeGreaterThan(10);
+  });
+
+  it('renders an actionable error and retry UI when an invalid telemetry slug is requested', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/telemetry/:slug" element={<TelemetryHub />} />
+      </Routes>,
+      '/telemetry/nonexistent-pack-xyz'
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/TELEMETRY PACK UNAVAILABLE/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Retry Fetch/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Return to Default Showdown/i })).toBeInTheDocument();
+  });
 });

@@ -51,7 +51,10 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
     setErrorMsg(null);
 
     try {
-      const pack = await buildOpenF1TelemetryComparison(sessionKey, driverA, driverB);
+      const selectedSession = sessions.find((s) => s.session_key === sessionKey);
+      const pack = await buildOpenF1TelemetryComparison(sessionKey, driverA, driverB, {
+        sessionMeta: selectedSession,
+      });
       onPackLoaded(pack);
       setIsOpen(false);
     } catch (err: unknown) {

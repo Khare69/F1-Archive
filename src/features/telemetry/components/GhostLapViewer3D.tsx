@@ -108,7 +108,7 @@ const MiniSectorTrackRibbon: React.FC<{
 
       if (trackMode === 'sectors') {
         const sectorIndex = Math.min(24, Math.floor(u * 25));
-        const sector = showdown.miniSectors25[sectorIndex];
+        const sector = showdown.miniSectors25?.[sectorIndex];
         if (sector?.fasterDriver === 'A') workingColor.copy(colorA);
         else if (sector?.fasterDriver === 'B') workingColor.copy(colorB);
         else workingColor.copy(tieColor);

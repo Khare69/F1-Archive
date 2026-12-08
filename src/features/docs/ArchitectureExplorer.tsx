@@ -121,11 +121,11 @@ export const ArchitectureExplorer: React.FC = () => {
               </div>
               <div className="p-4 rounded-[4px] bg-[#11151E] border border-white/8">
                 <span className="text-[10px] font-mono text-amber-400 uppercase tracking-widest block mb-1">04 // EXECUTION</span>
-                <h4 className="text-sm font-bold text-white mb-2">Dual-Tier SQL</h4>
+                <h4 className="text-sm font-bold text-white mb-2">Browser SQLite-WASM</h4>
                 <ul className="text-xs text-neutral-400 space-y-1 font-mono">
-                  <li>• SQLite-WASM Worker (Tier 1)</li>
+                  <li>• SQLite-WASM Web Worker</li>
                   <li>• 3,000ms Hard Execution Cap</li>
-                  <li>• Optional FastAPI set_authorizer()</li>
+                  <li>• Read-Only PRAGMA query_only = ON</li>
                 </ul>
               </div>
             </div>

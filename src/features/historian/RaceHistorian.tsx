@@ -40,8 +40,6 @@ export const RaceHistorian: React.FC = () => {
   const [activeViewMode, setActiveViewMode] = useState<'chart' | 'table'>('table');
   const [showSqlEditor, setShowSqlEditor] = useState<boolean>(isDeveloper);
   const [entities, setEntities] = useState<EntityIndex>(DEFAULT_ENTITY_INDEX);
-  const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
-  const [isProbingBackend, setIsProbingBackend] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -83,39 +81,6 @@ export const RaceHistorian: React.FC = () => {
       });
     return () => {
       active = false;
-    };
-  }, []);
-
-  // Tier 2 Backend Detection: strictly gated behind VITE_HISTORIAN_API_URL
-  useEffect(() => {
-    const backendUrl = import.meta.env.VITE_HISTORIAN_API_URL;
-    if (!backendUrl) return;
-
-    let isMounted = true;
-    setIsProbingBackend(true);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-
-    fetch(`${backendUrl}/health`, { signal: controller.signal })
-      .then((res) => res.json())
-      .then((data) => {
-        if (isMounted && data.status === 'ok') {
-          setIsBackendConnected(true);
-        }
-      })
-      .catch(() => {
-        // Backend offline or unreachable: gracefully remain in Tier 1
-      })
-      .finally(() => {
-        clearTimeout(timeoutId);
-        if (isMounted) setIsProbingBackend(false);
-      });
-
-    return () => {
-      isMounted = false;
-      controller.abort();
-      clearTimeout(timeoutId);
     };
   }, []);
 
@@ -310,18 +275,10 @@ export const RaceHistorian: React.FC = () => {
           </div>
 
           <div className="historian-status-box flex flex-col items-end gap-1.5">
-            {isBackendConnected ? (
-              <span className="engine-status-pill online inline-flex items-center gap-2 px-3 py-1.5 bg-[#181E2A] border border-emerald-500/30 text-emerald-400 text-xs font-mono tracking-wider rounded-[2px]">
-                <span className="status-dot green w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"></span>
-                TIER 2: FASTAPI BACKEND CONNECTED
-              </span>
-            ) : (
-              <span className="engine-status-pill client inline-flex items-center gap-2 px-3 py-1.5 bg-[#181E2A] border border-[#00D2FF]/30 text-[#00D2FF] text-xs font-mono tracking-wider rounded-[2px]">
-                <span className="status-dot cyan w-2 h-2 rounded-full bg-[#00D2FF] shadow-[0_0_8px_rgba(0,210,255,0.6)]"></span>
-                SQLITE-WASM (LOCAL)
-              </span>
-            )}
-            {isProbingBackend && <span className="telemetry-hint font-mono text-[11px] text-[#6e7681]">PROBING BACKEND...</span>}
+            <span className="engine-status-pill client inline-flex items-center gap-2 px-3 py-1.5 bg-[#181E2A] border border-[#00D2FF]/30 text-[#00D2FF] text-xs font-mono tracking-wider rounded-[2px]">
+              <span className="status-dot cyan w-2 h-2 rounded-full bg-[#00D2FF] shadow-[0_0_8px_rgba(0,210,255,0.6)]"></span>
+              SQLITE-WASM (LOCAL)
+            </span>
             {isLoading && <span className="telemetry-hint font-mono text-[11px] text-[#6e7681]">EXECUTING QUERY...</span>}
           </div>
         </div>

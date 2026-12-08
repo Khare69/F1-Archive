@@ -11,31 +11,37 @@ const STORAGE_FAV_TEAMS = 'f1_favorite_teams';
 const DEFAULT_DRIVERS = ['VER', 'HAM', 'LEC'];
 const DEFAULT_TEAMS = ['ferrari', 'mclaren', 'redbull'];
 
+function hydrateFavoriteIds(
+  storageKey: string,
+  defaults: string[],
+  resolveCanonicalId: (rawId: string) => string | undefined
+): string[] {
+  const raw = safeStorage.getItem(storageKey);
+  if (raw === null) return defaults;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return defaults;
+    const normalized = parsed
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => resolveCanonicalId(item))
+      .filter((id): id is string => Boolean(id));
+    return Array.from(new Set(normalized));
+  } catch {
+    return defaults;
+  }
+}
+
 export const FavoritesWidget: React.FC = () => {
   const allDrivers = getAllDrivers();
   const allTeams = getAllTeams();
 
-  const [favDriverIds, setFavDriverIds] = useState<string[]>(() => {
-    const raw = safeStorage.getItem(STORAGE_FAV_DRIVERS);
-    if (!raw) return DEFAULT_DRIVERS;
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_DRIVERS;
-    } catch {
-      return DEFAULT_DRIVERS;
-    }
-  });
+  const [favDriverIds, setFavDriverIds] = useState<string[]>(() =>
+    hydrateFavoriteIds(STORAGE_FAV_DRIVERS, DEFAULT_DRIVERS, (id) => getDriverById(id)?.id)
+  );
 
-  const [favTeamIds, setFavTeamIds] = useState<string[]>(() => {
-    const raw = safeStorage.getItem(STORAGE_FAV_TEAMS);
-    if (!raw) return DEFAULT_TEAMS;
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_TEAMS;
-    } catch {
-      return DEFAULT_TEAMS;
-    }
-  });
+  const [favTeamIds, setFavTeamIds] = useState<string[]>(() =>
+    hydrateFavoriteIds(STORAGE_FAV_TEAMS, DEFAULT_TEAMS, (id) => getTeamById(id)?.id)
+  );
 
   const [isAddingDriver, setIsAddingDriver] = useState<boolean>(false);
   const [isAddingTeam, setIsAddingTeam] = useState<boolean>(false);
@@ -241,7 +247,7 @@ export const FavoritesWidget: React.FC = () => {
                 key={t.id}
                 className="flex items-center justify-between p-2 rounded-[3px] bg-[#181D28] border border-white/6 hover:border-white/12 transition-colors"
               >
-                <Link to="/teams" className="flex items-center gap-2 group flex-1">
+                <Link to={`/teams/${t.id}`} className="flex items-center gap-2 group flex-1">
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ backgroundColor: t.color || '#E10600' }}

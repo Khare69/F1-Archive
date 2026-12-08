@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   SCORING_PRESETS,
@@ -10,38 +10,48 @@ import {
 import type { SeasonClassificationFile } from '../../types/f1';
 import { ExperimentalBadge } from '../../components/ui/ExperimentalBadge';
 import { CopyShareLinkButton } from '../../components/ui/CopyShareLinkButton';
-import { useQueryStates, parseAsString } from 'nuqs';
+import { useQueryStates, parseAsString, parseAsBoolean } from 'nuqs';
 
 interface WhatIfSimulatorProps {
   year: number;
 }
 
+function getDefaultScoringPresetForYear(year: number): ScoringPresetId {
+  if (year >= 2010) return '2003_2009';
+  if (year >= 1991) return 'modern';
+  if (year === 1988) return '1961_1990';
+  return 'modern';
+}
+
 export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ year }) => {
   const [urlParams, setUrlParams] = useQueryStates({
     scoring: parseAsString,
+    fl: parseAsBoolean,
+    sprints: parseAsBoolean,
+    drops: parseAsBoolean,
   });
 
-  const [systemId, setSystemId] = useState<ScoringPresetId>(() => {
-    if (urlParams.scoring && urlParams.scoring in SCORING_PRESETS) {
-      return urlParams.scoring as ScoringPresetId;
+  // Clear stale user overrides when switching between seasons while mounted
+  const prevYearRef = useRef<number>(year);
+  useEffect(() => {
+    if (prevYearRef.current !== year) {
+      prevYearRef.current = year;
+      setUrlParams({ scoring: null, fl: null, sprints: null, drops: null });
     }
-    // Pick an intuitive alternative scoring system
-    if (year >= 2010) return '2003_2009'; // modern season tested under 2000s rules
-    if (year >= 1991) return 'modern';    // 90s/00s season tested under modern 25-pt rules
-    if (year === 1988) return '1961_1990'; // 1988 tested with/without drops
-    return 'modern';
-  });
+  }, [year, setUrlParams]);
+
+  const systemId: ScoringPresetId =
+    urlParams.scoring && urlParams.scoring in SCORING_PRESETS
+      ? (urlParams.scoring as ScoringPresetId)
+      : getDefaultScoringPresetForYear(year);
+
+  const applyFastestLap = urlParams.fl ?? (year >= 2019 && year <= 2024);
+  const includeSprints = urlParams.sprints ?? true;
+  const applyDroppedScores = urlParams.drops ?? Boolean(HISTORICAL_BEST_N[year]);
 
   const handleSystemChange = (newSystem: ScoringPresetId) => {
-    setSystemId(newSystem);
     setUrlParams({ scoring: newSystem });
   };
-
-  const [applyFastestLap, setApplyFastestLap] = useState<boolean>(year >= 2019 && year <= 2024);
-  const [includeSprints, setIncludeSprints] = useState<boolean>(true);
-  const [applyDroppedScores, setApplyDroppedScores] = useState<boolean>(() => {
-    return Boolean(HISTORICAL_BEST_N[year]);
-  });
 
   // Fetch season classification JSON
   const { data: seasonData, isLoading, error } = useQuery<SeasonClassificationFile>({
@@ -74,17 +84,21 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ year }) => {
 
   if (isLoading) {
     return (
-      <div className="whatif-panel telemetry-panel">
-        <div className="loading-spinner"></div>
-        <span className="telemetry">// COMPUTING {year} ALTERNATIVE SCORING MODEL...</span>
+      <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-lg border border-white/10 bg-[#0D1322]/80 p-8 text-center">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-cyan-400 border-t-transparent" />
+        <span className="font-mono text-xs uppercase tracking-widest text-slate-400">
+          // COMPUTING {year} ALTERNATIVE SCORING MODEL...
+        </span>
       </div>
     );
   }
 
   if (error || !seasonData || simulatedStandings.length === 0) {
     return (
-      <div className="whatif-panel telemetry-panel">
-        <span className="telemetry">// NO RACE RESULTS FOUND TO SIMULATE FOR {year}</span>
+      <div className="flex min-h-[180px] items-center justify-center rounded-lg border border-white/10 bg-[#0D1322]/80 p-8 text-center">
+        <span className="font-mono text-xs uppercase tracking-widest text-slate-400">
+          // NO RACE RESULTS FOUND TO SIMULATE FOR {year}
+        </span>
       </div>
     );
   }
@@ -100,7 +114,6 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ year }) => {
         <div className="whatif-title-group flex flex-col gap-1.5">
           <div className="flex items-center gap-3">
             <span className="font-mono text-xs text-amber-400 font-bold tracking-wider">// SPECULATIVE LABORATORY</span>
-            <ExperimentalBadge compact />
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
             CROSS-ERA &quot;WHAT-IF&quot; POINTS SIMULATOR // <span className="text-cyan-400">{year} RE-CALCULATION</span>
@@ -165,10 +178,10 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ year }) => {
             <input
               type="checkbox"
               checked={applyFastestLap}
-              onChange={e => setApplyFastestLap(e.target.checked)}
+              onChange={e => setUrlParams({ fl: e.target.checked })}
               className="accent-cyan-400 cursor-pointer"
             />
-            <span>+1 FASTEST LAP POINT (TOP 10)</span>
+            <span>+1 FASTEST LAP POINT ({systemId === '1950_1959' ? 'ALL + TIES SPLIT' : 'TOP 10'})</span>
           </label>
 
           {/* Sprints Toggle (if season has sprints) */}
@@ -177,7 +190,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ year }) => {
               <input
                 type="checkbox"
                 checked={includeSprints}
-                onChange={e => setIncludeSprints(e.target.checked)}
+                onChange={e => setUrlParams({ sprints: e.target.checked })}
                 className="accent-cyan-400 cursor-pointer"
               />
               <span>INCLUDE SPRINT RACE POINTS</span>
@@ -190,7 +203,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ year }) => {
               <input
                 type="checkbox"
                 checked={applyDroppedScores}
-                onChange={e => setApplyDroppedScores(e.target.checked)}
+                onChange={e => setUrlParams({ drops: e.target.checked })}
                 className="accent-amber-400 cursor-pointer"
               />
               <span>

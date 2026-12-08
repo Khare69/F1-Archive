@@ -140,13 +140,22 @@ export function calculateSimulatedStandings(
   const applyFL = Boolean(options.applyFastestLapPoint);
 
   // Driver accumulator
+  interface ConstructorUsage {
+    id: string;
+    name?: string;
+    count: number;
+    lastOrder: number;
+  }
+
   interface DriverAcc {
     driverId: string;
     driverCode: string;
     driverName: string;
     constructorId: string;
     constructorName?: string;
-    originalPoints: number;
+    constructors: Map<string, ConstructorUsage>;
+    originalRaceScores: number[];
+    originalSprintPoints: number;
     roundScores: number[];
     sprintPoints: number;
     wins: number;
@@ -155,6 +164,7 @@ export function calculateSimulatedStandings(
   }
 
   const driversMap = new Map<string, DriverAcc>();
+  let appearanceOrder = 0;
 
   const getOrCreateDriver = (res: RaceFinisherResult): DriverAcc => {
     let d = driversMap.get(res.driverId);
@@ -165,7 +175,9 @@ export function calculateSimulatedStandings(
         driverName: res.driverName,
         constructorId: res.constructorId,
         constructorName: res.constructorName,
-        originalPoints: 0,
+        constructors: new Map(),
+        originalRaceScores: [],
+        originalSprintPoints: 0,
         roundScores: [],
         sprintPoints: 0,
         wins: 0,
@@ -174,6 +186,23 @@ export function calculateSimulatedStandings(
       };
       driversMap.set(res.driverId, d);
     }
+
+    if (res.constructorId) {
+      appearanceOrder++;
+      const prev = d.constructors.get(res.constructorId);
+      if (prev) {
+        prev.count += 1;
+        prev.lastOrder = appearanceOrder;
+        if (res.constructorName) prev.name = res.constructorName;
+      } else {
+        d.constructors.set(res.constructorId, {
+          id: res.constructorId,
+          name: res.constructorName,
+          count: 1,
+          lastOrder: appearanceOrder
+        });
+      }
+    }
     return d;
   };
 
@@ -181,18 +210,22 @@ export function calculateSimulatedStandings(
   for (const round of rounds) {
     if (round.isCancelled) continue;
 
-    // Count shared drivers per finish position in this round
+    // Count shared drivers per finish position in this round, and 1950-1959 FL tie count
     const posCounts: Record<number, number> = {};
+    let flHoldersCount = 0;
     for (const res of round.results) {
       if (res.finishPosition) {
         posCounts[res.finishPosition] = (posCounts[res.finishPosition] || 0) + 1;
+      }
+      if (res.fastestLap) {
+        flHoldersCount++;
       }
     }
 
     // Award main race points
     for (const res of round.results) {
       const driver = getOrCreateDriver(res);
-      driver.originalPoints += res.points;
+      driver.originalRaceScores.push(res.points);
 
       let roundPts = 0;
       if (res.finishPosition && res.finishPosition > 0) {
@@ -215,27 +248,30 @@ export function calculateSimulatedStandings(
         }
 
         roundPts += basePts;
+      }
 
-        // Fastest lap bonus point
-        if (applyFL && res.fastestLap) {
-          const eligibleForFL = (options.systemId === '1950_1959') ? true : pos <= 10;
-          if (eligibleForFL) {
-            roundPts += round.isHalfPoints ? 0.5 : 1;
-          }
+      // Fastest lap bonus point
+      if (applyFL && res.fastestLap) {
+        const flBase = round.isHalfPoints ? 0.5 : 1;
+        if (options.systemId === '1950_1959') {
+          // 1950-1959: awarded regardless of classification and split equally on ties
+          roundPts += flBase / Math.max(1, flHoldersCount);
+        } else if (res.finishPosition && res.finishPosition > 0 && res.finishPosition <= 10) {
+          roundPts += flBase;
         }
       }
 
       driver.roundScores.push(roundPts);
     }
 
-    // Process Sprint points if present and enabled
-    if (includeSprints && round.hasSprint && round.sprintResults) {
+    // Always record official sprint points into originalSprintPoints regardless of includeSprints toggle
+    if (round.hasSprint && round.sprintResults) {
       for (const sres of round.sprintResults) {
         const driver = getOrCreateDriver(sres);
-        driver.originalPoints += sres.points;
+        driver.originalSprintPoints += sres.points;
 
-        if (sres.finishPosition && sres.finishPosition > 0) {
-          // Standard modern sprint points: 8, 7, 6, 5, 4, 3, 2, 1
+        if (includeSprints && sres.finishPosition && sres.finishPosition > 0) {
+          // Standard modern sprint points: 8, 7, 6, 5, 4, 3, 2, 1 (2021: 3, 2, 1)
           const sprintScale = year === 2021 ? [3, 2, 1] : [8, 7, 6, 5, 4, 3, 2, 1];
           const spts = sprintScale[sres.finishPosition - 1] || 0;
           driver.sprintPoints += spts;
@@ -244,8 +280,9 @@ export function calculateSimulatedStandings(
     }
   }
 
-  // Calculate simulated totals (handling dropped scores if requested)
-  const bestN = options.bestN || HISTORICAL_BEST_N[year];
+  // Calculate simulated and official original totals (applying historical Best-N rules to originalPoints)
+  const historicalBestN = HISTORICAL_BEST_N[year];
+  const bestN = options.bestN || historicalBestN;
   const shouldDrop = Boolean(options.applyDroppedScores && bestN && bestN > 0);
 
   const standingsList: DriverSimStanding[] = [];
@@ -264,25 +301,52 @@ export function calculateSimulatedStandings(
 
     const totalSimPoints = netRacePoints + driver.sprintPoints;
 
+    let officialNetRacePoints = driver.originalRaceScores.reduce((sum, s) => sum + s, 0);
+    if (historicalBestN && historicalBestN > 0 && driver.originalRaceScores.length > historicalBestN) {
+      officialNetRacePoints = [...driver.originalRaceScores]
+        .sort((a, b) => b - a)
+        .slice(0, historicalBestN)
+        .reduce((sum, s) => sum + s, 0);
+    }
+    const officialTotalPoints = officialNetRacePoints + driver.originalSprintPoints;
+
+    // Resolve most-frequent constructor (tie-break by latest appearance in the season)
+    let resolvedConstructorId = driver.constructorId;
+    let resolvedConstructorName = driver.constructorName;
+    let bestUsage: ConstructorUsage | null = null;
+    for (const usage of driver.constructors.values()) {
+      if (
+        !bestUsage ||
+        usage.count > bestUsage.count ||
+        (usage.count === bestUsage.count && usage.lastOrder > bestUsage.lastOrder)
+      ) {
+        bestUsage = usage;
+      }
+    }
+    if (bestUsage) {
+      resolvedConstructorId = bestUsage.id;
+      resolvedConstructorName = bestUsage.name || resolvedConstructorName;
+    }
+
     standingsList.push({
       driverId: driver.driverId,
       driverCode: driver.driverCode,
       driverName: driver.driverName,
-      constructorId: driver.constructorId,
-      constructorName: driver.constructorName,
-      simulatedPoints: Math.round(totalSimPoints * 10) / 10,
-      originalPoints: Math.round(driver.originalPoints * 10) / 10,
+      constructorId: resolvedConstructorId,
+      constructorName: resolvedConstructorName,
+      simulatedPoints: Math.round(totalSimPoints * 100) / 100,
+      originalPoints: Math.round(officialTotalPoints * 100) / 100,
       simulatedRank: 0,
       originalRank: 0,
       rankDiff: 0,
-      pointsDiff: Math.round((totalSimPoints - driver.originalPoints) * 10) / 10,
+      pointsDiff: Math.round((totalSimPoints - officialTotalPoints) * 100) / 100,
       wins: driver.wins,
       podiums: driver.podiums,
       finishPositionsCount: driver.finishPositionsCount,
       isChampion: false,
       wasOriginalChampion: false,
-      grossPoints: shouldDrop ? Math.round(grossPoints * 10) / 10 : undefined,
-      droppedPoints: shouldDrop ? Math.round(droppedPoints * 10) / 10 : undefined
+      grossPoints: shouldDrop ? Math.round(grossPoints * 100) / 100 : undefined,
+      droppedPoints: shouldDrop ? Math.round(droppedPoints * 100) / 100 : undefined
     });
   }
 

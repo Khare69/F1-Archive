@@ -6,7 +6,7 @@ export interface QueryResultColumn {
   type: ColumnType;
 }
 
-export type QuerySource = 'sqlite_wasm' | 'tier2_backend' | 'offline_worker';
+export type QuerySource = 'sqlite_wasm' | 'offline_worker';
 
 export interface HistorianQueryResult {
   status: 'ok' | 'unrecognized' | 'error';
