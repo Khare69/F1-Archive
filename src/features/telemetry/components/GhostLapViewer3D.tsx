@@ -4,10 +4,11 @@ import { OrbitControls, Html } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import type { TelemetryShowdown, TelemetrySample } from '../../../types/telemetry';
-import { getSectorAnchoredDistanceFraction, interpolateTelemetryAtTime } from '../telemetryMath';
+import { computeGhostTelemetryFrame } from '../telemetryMath';
 import { CanvasErrorBoundary } from '../../cars/components/CanvasErrorBoundary';
 import { PerfDebugCollector } from '../../cars/components/PerfDebugOverlay';
-import { disposeObject3D, attachWebGLContextLossGuard } from '../../../utils/webglDisposal';
+import { attachWebGLContextLossGuard } from '../../../utils/webglDisposal';
+import { useDisposableResource } from '../../../hooks/useDisposableResource';
 import { getCuratedCorners } from '../../../data/circuitCorners';
 import { useOptionalReducedMotion } from '../../../contexts/UserPreferencesContext';
 import type { CameraMode, TrackRibbonMode } from './TelemetryCustomizerBar';
@@ -60,6 +61,30 @@ const SceneInvalidator: React.FC<{ trigger: unknown }> = ({ trigger }) => {
   return null;
 };
 
+const GhostWebGLGuard: React.FC<{ onLost: () => void; onRestored: () => void }> = ({
+  onLost,
+  onRestored,
+}) => {
+  const { gl } = useThree();
+  useEffect(() => {
+    let isUnmounted = false;
+    const cleanup = attachWebGLContextLossGuard(
+      gl.domElement,
+      () => {
+        if (!isUnmounted) onLost();
+      },
+      () => {
+        if (!isUnmounted) onRestored();
+      }
+    );
+    return () => {
+      isUnmounted = true;
+      cleanup();
+    };
+  }, [gl, onLost, onRestored]);
+  return null;
+};
+
 // 3D Track Ribbon with Vertex Colors Supporting Sectors, Dominance, Speed Heatmap, and Elevation
 const MiniSectorTrackRibbon: React.FC<{
   catmull: THREE.CatmullRomCurve3;
@@ -68,104 +93,104 @@ const MiniSectorTrackRibbon: React.FC<{
   colorAHex: string;
   colorBHex: string;
 }> = ({ catmull, showdown, trackMode, colorAHex, colorBHex }) => {
-  const tubeGeometry = useMemo(() => {
-    const segments = 250;
-    const radialSegments = 8;
-    const radius = 0.28;
-    const geo = new THREE.TubeGeometry(catmull, segments, radius, radialSegments, true);
+  const tubeGeometry = useDisposableResource(
+    () => {
+      const segments = 250;
+      const radialSegments = 8;
+      const radius = 0.28;
+      const geo = new THREE.TubeGeometry(catmull, segments, radius, radialSegments, true);
 
-    const positionAttr = geo.getAttribute('position');
-    const vertexCount = positionAttr.count;
-    const colors = new Float32Array(vertexCount * 3);
+      const positionAttr = geo.getAttribute('position');
+      const vertexCount = positionAttr.count;
+      const colors = new Float32Array(vertexCount * 3);
 
-    const colorA = new THREE.Color(colorAHex);
-    const colorB = new THREE.Color(colorBHex);
-    const tieColor = new THREE.Color('#FFFFFF');
-    const neutralColor = new THREE.Color('#94A3B8');
-    const slowColor = new THREE.Color('#38BDF8');
-    const midColor = new THREE.Color('#F59E0B');
-    const fastColor = new THREE.Color('#EF4444');
-    const valleyColor = new THREE.Color('#0EA5E9');
-    const peakColor = new THREE.Color('#F59E0B');
-    const workingColor = new THREE.Color();
-    const tmpPoint = new THREE.Vector3();
+      const colorA = new THREE.Color(colorAHex);
+      const colorB = new THREE.Color(colorBHex);
+      const tieColor = new THREE.Color('#FFFFFF');
+      const neutralColor = new THREE.Color('#94A3B8');
+      const slowColor = new THREE.Color('#38BDF8');
+      const midColor = new THREE.Color('#F59E0B');
+      const fastColor = new THREE.Color('#EF4444');
+      const valleyColor = new THREE.Color('#0EA5E9');
+      const peakColor = new THREE.Color('#F59E0B');
+      const workingColor = new THREE.Color();
+      const tmpPoint = new THREE.Vector3();
 
-    let minY = Infinity;
-    let maxY = -Infinity;
-    if (trackMode === 'elevation') {
-      for (let s = 0; s <= segments; s++) {
-        catmull.getPointAt(s / segments, tmpPoint);
-        if (tmpPoint.y < minY) minY = tmpPoint.y;
-        if (tmpPoint.y > maxY) maxY = tmpPoint.y;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      if (trackMode === 'elevation') {
+        for (let s = 0; s <= segments; s++) {
+          catmull.getPointAt(s / segments, tmpPoint);
+          if (tmpPoint.y < minY) minY = tmpPoint.y;
+          if (tmpPoint.y > maxY) maxY = tmpPoint.y;
+        }
       }
-    }
-    const ySpan = Math.max(0.05, maxY - minY);
+      const ySpan = Math.max(0.05, maxY - minY);
 
-    // Precompute ring color once per segment ring (zero per-vertex lookups)
-    const ringColors = new Float32Array((segments + 1) * 3);
-    for (let ring = 0; ring <= segments; ring++) {
-      const u = ring / segments;
+      // Precompute ring color once per segment ring (zero per-vertex lookups)
+      const ringColors = new Float32Array((segments + 1) * 3);
+      for (let ring = 0; ring <= segments; ring++) {
+        const u = ring / segments;
 
-      if (trackMode === 'sectors') {
-        const sectorIndex = Math.min(24, Math.floor(u * 25));
-        const sector = showdown.miniSectors25?.[sectorIndex];
-        if (sector?.fasterDriver === 'A') workingColor.copy(colorA);
-        else if (sector?.fasterDriver === 'B') workingColor.copy(colorB);
-        else workingColor.copy(tieColor);
-      } else if (trackMode === 'dominance') {
-        const sA = sampleAtDistanceFraction(showdown.driverA.samples, u);
-        const sB = sampleAtDistanceFraction(showdown.driverB.samples, u);
-        if (sA && sB) {
-          const delta = sA.elapsedTime - sB.elapsedTime;
-          const intensity = Math.min(1, Math.abs(delta) / 0.3);
-          if (delta < -0.01) {
-            workingColor.copy(neutralColor).lerp(colorA, intensity);
-          } else if (delta > 0.01) {
-            workingColor.copy(neutralColor).lerp(colorB, intensity);
+        if (trackMode === 'sectors') {
+          const sectorIndex = Math.min(24, Math.floor(u * 25));
+          const sector = showdown.miniSectors25?.[sectorIndex];
+          if (sector?.fasterDriver === 'A') workingColor.copy(colorA);
+          else if (sector?.fasterDriver === 'B') workingColor.copy(colorB);
+          else workingColor.copy(tieColor);
+        } else if (trackMode === 'dominance') {
+          const sA = sampleAtDistanceFraction(showdown.driverA.samples, u);
+          const sB = sampleAtDistanceFraction(showdown.driverB.samples, u);
+          if (sA && sB) {
+            const delta = sA.elapsedTime - sB.elapsedTime;
+            const intensity = Math.min(1, Math.abs(delta) / 0.3);
+            if (delta < -0.01) {
+              workingColor.copy(neutralColor).lerp(colorA, intensity);
+            } else if (delta > 0.01) {
+              workingColor.copy(neutralColor).lerp(colorB, intensity);
+            } else {
+              workingColor.copy(tieColor);
+            }
           } else {
             workingColor.copy(tieColor);
           }
+        } else if (trackMode === 'speed') {
+          const sA = sampleAtDistanceFraction(showdown.driverA.samples, u);
+          const sB = sampleAtDistanceFraction(showdown.driverB.samples, u);
+          const avgSpd = sA && sB ? 0.5 * (sA.speed + sB.speed) : 200;
+          const norm = Math.max(0, Math.min(1, (avgSpd - 75) / (330 - 75)));
+          if (norm < 0.5) {
+            workingColor.copy(slowColor).lerp(midColor, norm * 2);
+          } else {
+            workingColor.copy(midColor).lerp(fastColor, (norm - 0.5) * 2);
+          }
         } else {
-          workingColor.copy(tieColor);
+          catmull.getPointAt(u, tmpPoint);
+          const elevNorm = Math.max(0, Math.min(1, (tmpPoint.y - minY) / ySpan));
+          workingColor.copy(valleyColor).lerp(peakColor, elevNorm);
         }
-      } else if (trackMode === 'speed') {
-        const sA = sampleAtDistanceFraction(showdown.driverA.samples, u);
-        const sB = sampleAtDistanceFraction(showdown.driverB.samples, u);
-        const avgSpd = sA && sB ? 0.5 * (sA.speed + sB.speed) : 200;
-        const norm = Math.max(0, Math.min(1, (avgSpd - 75) / (330 - 75)));
-        if (norm < 0.5) {
-          workingColor.copy(slowColor).lerp(midColor, norm * 2);
-        } else {
-          workingColor.copy(midColor).lerp(fastColor, (norm - 0.5) * 2);
-        }
-      } else {
-        catmull.getPointAt(u, tmpPoint);
-        const elevNorm = Math.max(0, Math.min(1, (tmpPoint.y - minY) / ySpan));
-        workingColor.copy(valleyColor).lerp(peakColor, elevNorm);
+
+        ringColors[ring * 3] = workingColor.r;
+        ringColors[ring * 3 + 1] = workingColor.g;
+        ringColors[ring * 3 + 2] = workingColor.b;
       }
 
-      ringColors[ring * 3] = workingColor.r;
-      ringColors[ring * 3 + 1] = workingColor.g;
-      ringColors[ring * 3 + 2] = workingColor.b;
-    }
+      const ringSize = radialSegments + 1;
+      for (let i = 0; i < vertexCount; i++) {
+        const ringIndex = Math.min(segments, Math.floor(i / ringSize));
+        colors[i * 3] = ringColors[ringIndex * 3];
+        colors[i * 3 + 1] = ringColors[ringIndex * 3 + 1];
+        colors[i * 3 + 2] = ringColors[ringIndex * 3 + 2];
+      }
 
-    const ringSize = radialSegments + 1;
-    for (let i = 0; i < vertexCount; i++) {
-      const ringIndex = Math.min(segments, Math.floor(i / ringSize));
-      colors[i * 3] = ringColors[ringIndex * 3];
-      colors[i * 3 + 1] = ringColors[ringIndex * 3 + 1];
-      colors[i * 3 + 2] = ringColors[ringIndex * 3 + 2];
-    }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      return geo;
+    },
+    (geo) => geo.dispose(),
+    [catmull, showdown, trackMode, colorAHex, colorBHex]
+  );
 
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return geo;
-  }, [catmull, showdown, trackMode, colorAHex, colorBHex]);
-
-  useEffect(() => {
-    return () => {
-      tubeGeometry.dispose();
-    };
-  }, [tubeGeometry]);
+  if (!tubeGeometry) return null;
 
   return (
     <mesh geometry={tubeGeometry}>
@@ -255,45 +280,36 @@ const GhostCarsAndCamera: React.FC<{
   const camDesiredPos = useMemo(() => new THREE.Vector3(), []);
   const camMidVec = useMemo(() => new THREE.Vector3(), []);
 
-  // Pre-allocated racing trail line objects
-  const trailAObj = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
-    const arr = new Float32Array(TRAIL_POINTS * 3);
-    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const mat = new THREE.LineBasicMaterial({ color: colorAHex, transparent: true, opacity: 0.65 });
-    return new THREE.Line(geo, mat);
-  }, [colorAHex]);
+  // Pre-allocated racing trail line objects (StrictMode-safe disposal)
+  const trailAObj = useDisposableResource(
+    () => {
+      const geo = new THREE.BufferGeometry();
+      const arr = new Float32Array(TRAIL_POINTS * 3);
+      geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      const mat = new THREE.LineBasicMaterial({ color: colorAHex, transparent: true, opacity: 0.65 });
+      return new THREE.Line(geo, mat);
+    },
+    (line) => {
+      line.geometry.dispose();
+      (line.material as THREE.Material).dispose();
+    },
+    [colorAHex]
+  );
 
-  const trailBObj = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
-    const arr = new Float32Array(TRAIL_POINTS * 3);
-    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const mat = new THREE.LineBasicMaterial({ color: colorBHex, transparent: true, opacity: 0.65 });
-    return new THREE.Line(geo, mat);
-  }, [colorBHex]);
-
-  useEffect(() => {
-    return () => {
-      trailAObj.geometry.dispose();
-      (trailAObj.material as THREE.Material).dispose();
-    };
-  }, [trailAObj]);
-
-  useEffect(() => {
-    return () => {
-      trailBObj.geometry.dispose();
-      (trailBObj.material as THREE.Material).dispose();
-    };
-  }, [trailBObj]);
-
-  useEffect(() => {
-    const ghostA = ghostARef.current;
-    const ghostB = ghostBRef.current;
-    return () => {
-      if (ghostA) disposeObject3D(ghostA);
-      if (ghostB) disposeObject3D(ghostB);
-    };
-  }, []);
+  const trailBObj = useDisposableResource(
+    () => {
+      const geo = new THREE.BufferGeometry();
+      const arr = new Float32Array(TRAIL_POINTS * 3);
+      geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      const mat = new THREE.LineBasicMaterial({ color: colorBHex, transparent: true, opacity: 0.65 });
+      return new THREE.Line(geo, mat);
+    },
+    (line) => {
+      line.geometry.dispose();
+      (line.material as THREE.Material).dispose();
+    },
+    [colorBHex]
+  );
 
   const totalLapA = showdown.driverA.lapTimeSeconds;
   const totalLapB = showdown.driverB.lapTimeSeconds;
@@ -339,25 +355,19 @@ const GhostCarsAndCamera: React.FC<{
     }
 
     const scrub = scrubRef.current;
-    const t = scrub != null ? scrub * maxLapTime : pb.time;
-
-    const dA = getSectorAnchoredDistanceFraction(
-      t,
-      showdown.driverA.sector1Time,
-      showdown.driverA.sector2Time,
+    const { dA, dB, sampleA: sA, sampleB: sB, deltaSeconds } = computeGhostTelemetryFrame({
+      samplesA: showdown.driverA.samples,
+      samplesB: showdown.driverB.samples,
+      sector1TimeA: showdown.driverA.sector1Time,
+      sector2TimeA: showdown.driverA.sector2Time,
       totalLapA,
-      showdown.sectorBoundaries
-    );
-    const dB = getSectorAnchoredDistanceFraction(
-      t,
-      showdown.driverB.sector1Time,
-      showdown.driverB.sector2Time,
+      sector1TimeB: showdown.driverB.sector1Time,
+      sector2TimeB: showdown.driverB.sector2Time,
       totalLapB,
-      showdown.sectorBoundaries
-    );
-
-    const sA = interpolateTelemetryAtTime(showdown.driverA.samples, Math.min(t, totalLapA));
-    const sB = interpolateTelemetryAtTime(showdown.driverB.samples, Math.min(t, totalLapB));
+      sectorBoundaries: showdown.sectorBoundaries,
+      playbackTime: pb.time,
+      scrubDistFraction: scrub,
+    });
 
     // Car A position, tangent & telemetry glows
     catmull.getPointAt(dA, tempPosA);
@@ -374,7 +384,7 @@ const GhostCarsAndCamera: React.FC<{
     if (drsMatARef.current) {
       drsMatARef.current.emissiveIntensity = sA.drs ? 2.8 : 0.15;
     }
-    updateTrailVertices(trailAObj, dA);
+    if (trailAObj) updateTrailVertices(trailAObj, dA);
 
     // Car B position, tangent & telemetry glows
     catmull.getPointAt(dB, tempPosB);
@@ -391,10 +401,11 @@ const GhostCarsAndCamera: React.FC<{
     if (drsMatBRef.current) {
       drsMatBRef.current.emissiveIntensity = sB.drs ? 2.8 : 0.15;
     }
-    updateTrailVertices(trailBObj, dB);
+    if (trailBObj) updateTrailVertices(trailBObj, dB);
 
-    // Camera Mode Rig
-    const lerpAlpha = hasReducedMotion ? 1 : Math.min(1, delta * 5.0);
+    // Camera Mode Rig (snap immediately when paused or scrubbing in demand frameloop)
+    const shouldSnapCamera = hasReducedMotion || !pb.isPlaying || scrub != null;
+    const lerpAlpha = shouldSnapCamera ? 1 : Math.min(1, delta * 5.0);
     if (cameraMode === 'chase_a') {
       camDesiredPos.copy(tempPosA).addScaledVector(tempTanA, -3.8).addScaledVector(WORLD_UP, 2.0);
       camTargetVec.copy(tempPosA).addScaledVector(tempTanA, 2.2);
@@ -430,18 +441,17 @@ const GhostCarsAndCamera: React.FC<{
       }
     }
 
-    // Direct DOM badge update without React reconciliation
+    // Direct DOM badge update without React reconciliation (F1 timing: '-' = leader ahead)
     if (deltaBadgeRef.current) {
-      const timeDiff = dB >= 1.0 && dA < 1.0 ? totalLapB - t : (dA - dB) * maxLapTime;
-      const absDiff = Math.abs(timeDiff).toFixed(3);
-      if (Math.abs(timeDiff) < 0.02) {
+      const absDiff = Math.abs(deltaSeconds).toFixed(3);
+      if (Math.abs(deltaSeconds) < 0.02) {
         deltaBadgeRef.current.textContent = 'INTERVAL: LEVEL';
         deltaBadgeRef.current.style.color = '#FFFFFF';
-      } else if (dA > dB) {
-        deltaBadgeRef.current.textContent = `${showdown.driverA.driverCode} +${absDiff}s`;
+      } else if (deltaSeconds < 0) {
+        deltaBadgeRef.current.textContent = `${showdown.driverA.driverCode} -${absDiff}s`;
         deltaBadgeRef.current.style.color = colorAHex;
       } else {
-        deltaBadgeRef.current.textContent = `${showdown.driverB.driverCode} +${absDiff}s`;
+        deltaBadgeRef.current.textContent = `${showdown.driverB.driverCode} -${absDiff}s`;
         deltaBadgeRef.current.style.color = colorBHex;
       }
     }
@@ -449,8 +459,8 @@ const GhostCarsAndCamera: React.FC<{
 
   return (
     <>
-      <primitive object={trailAObj} />
-      <primitive object={trailBObj} />
+      {trailAObj && <primitive object={trailAObj} />}
+      {trailBObj && <primitive object={trailBObj} />}
 
       {/* Ghost Car A */}
       <group ref={ghostARef}>
@@ -540,6 +550,7 @@ export const GhostLapViewer3D: React.FC<GhostLapViewer3DProps> = ({
 }) => {
   const orbitRef = useRef<OrbitControlsImpl>(null);
   const [is3DMode, setIs3DMode] = useState<boolean>(true);
+  const [isContextLost, setIsContextLost] = useState<boolean>(false);
   const scrubRef = useRef<number | null>(scrubProgress ?? null);
   scrubRef.current = scrubProgress ?? null;
 
@@ -588,7 +599,7 @@ export const GhostLapViewer3D: React.FC<GhostLapViewer3DProps> = ({
           <span className="h-2 w-2 rounded-full bg-[#E10600] animate-pulse"></span>
           <span>3D TELEMETRY GHOST-LAP VISUALIZER // {showdown.circuitName.toUpperCase()}</span>
           <span className="rounded border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2 py-0.5 text-[10px] text-[#38BDF8]">
-            1 DRAW CALL ({overlayBadgeText})
+            {overlayBadgeText}
           </span>
         </div>
 
@@ -620,19 +631,41 @@ export const GhostLapViewer3D: React.FC<GhostLapViewer3DProps> = ({
 
       {/* Three.js Canvas with Demand Frameloop */}
       <div className="relative isolate w-full h-[480px] rounded overflow-hidden bg-gradient-to-b from-[#0c121e] to-[#05070c]">
-        <CanvasErrorBoundary fallbackTitle="Ghost Lap 3D Viewport Fault" onReset={handleResetCamera}>
-          <Canvas
-            dpr={[1, 2]}
-            frameloop={isPlaying ? 'always' : 'demand'}
-            camera={{ position: [0, 22, 26], fov: 42 }}
-            gl={{ antialias: true, alpha: true }}
-            onCreated={({ gl }) => {
-              attachWebGLContextLossGuard(gl.domElement, () => {}, () => {});
-            }}
+        {isContextLost ? (
+          <div
+            className="absolute inset-0 flex flex-col items-center justify-center bg-[#090B10] p-6 text-center z-30"
+            role="alert"
           >
-            <SceneInvalidator
-              trigger={`${showdown.slug}_${is3DMode}_${elevationExaggeration}_${trackMode}_${cameraMode}_${showCorners}_${colorAHex}_${colorBHex}_${isPlaying}_${currentTime}_${scrubProgress ?? ''}`}
-            />
+            <span className="text-3xl mb-2">⚠️</span>
+            <h3 className="text-lg font-bold text-white mb-2 font-mono">
+              TELEMETRY 3D PIPELINE SUSPENDED
+            </h3>
+            <p className="text-sm text-slate-400 mb-4 max-w-sm">
+              WebGL context was suspended by the browser or GPU driver. Restore the canvas to resume 3D ghost-lap replay.
+            </p>
+            <button
+              type="button"
+              className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-black font-mono font-bold text-xs rounded transition-colors"
+              onClick={() => setIsContextLost(false)}
+            >
+              RESTORE 3D REPLAY
+            </button>
+          </div>
+        ) : (
+          <CanvasErrorBoundary fallbackTitle="Ghost Lap 3D Viewport Fault" onReset={handleResetCamera}>
+            <Canvas
+              dpr={[1, 2]}
+              frameloop={isPlaying ? 'always' : 'demand'}
+              camera={{ position: [0, 22, 26], fov: 42 }}
+              gl={{ antialias: true, alpha: true }}
+            >
+              <GhostWebGLGuard
+                onLost={() => setIsContextLost(true)}
+                onRestored={() => setIsContextLost(false)}
+              />
+              <SceneInvalidator
+                trigger={`${showdown.slug}_${is3DMode}_${elevationExaggeration}_${trackMode}_${cameraMode}_${showCorners}_${colorAHex}_${colorBHex}_${isPlaying}_${currentTime}_${scrubProgress ?? ''}`}
+              />
             <PerfDebugCollector />
 
             <ambientLight intensity={0.9} />
@@ -666,18 +699,19 @@ export const GhostLapViewer3D: React.FC<GhostLapViewer3DProps> = ({
               onTimeUpdate={onTimeUpdate}
             />
 
-            <OrbitControls
-              ref={orbitRef}
-              enabled={cameraMode === 'overview' || cameraMode === 'free'}
-              enablePan={true}
-              enableZoom={true}
-              enableRotate={true}
-              maxPolarAngle={Math.PI / 2.05}
-              minDistance={5}
-              maxDistance={60}
-            />
-          </Canvas>
-        </CanvasErrorBoundary>
+              <OrbitControls
+                ref={orbitRef}
+                enabled={cameraMode === 'overview' || cameraMode === 'free'}
+                enablePan={true}
+                enableZoom={true}
+                enableRotate={true}
+                maxPolarAngle={Math.PI / 2.05}
+                minDistance={5}
+                maxDistance={60}
+              />
+            </Canvas>
+          </CanvasErrorBoundary>
+        )}
 
         {/* Track Ribbon Dynamic Legend Overlay */}
         <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-4 rounded border border-white/10 bg-[#05070c]/85 px-3 py-1.5 font-mono text-[11px] text-white backdrop-blur-md pointer-events-none">

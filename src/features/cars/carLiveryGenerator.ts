@@ -239,14 +239,40 @@ function draw2x2TwillPattern(
   }
 }
 
+let sharedCarbon256: {
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null = null;
+
 /**
- * Generates seamless 256x256 2x2 twill carbon fiber roughness and bump maps.
+ * Clears the shared 256x256 carbon weave singleton (used on full app teardown or test reset).
+ */
+export function resetSharedCarbonWeaveCache(): void {
+  if (sharedCarbon256) {
+    sharedCarbon256.roughnessMap.dispose();
+    sharedCarbon256.bumpMap.dispose();
+    sharedCarbon256 = null;
+  }
+}
+
+/**
+ * Generates seamless 2x2 twill carbon fiber roughness and bump maps.
+ * Caches the default 256x256 set as a shared singleton so single-team unmounts
+ * do not dispose shared carbon textures.
  */
 export function createCarbonWeaveTextures(size = 256): {
   roughnessMap: THREE.CanvasTexture | null;
   bumpMap: THREE.CanvasTexture | null;
   dispose: () => void;
 } {
+  if (size === 256 && sharedCarbon256) {
+    return {
+      roughnessMap: sharedCarbon256.roughnessMap,
+      bumpMap: sharedCarbon256.bumpMap,
+      dispose: () => {},
+    };
+  }
+
   if (typeof document === 'undefined') {
     return { roughnessMap: null, bumpMap: null, dispose: () => {} };
   }
@@ -270,6 +296,15 @@ export function createCarbonWeaveTextures(size = 256): {
 
   const roughnessMap = makeRepeatTexture(roughCanvas, 18, 18);
   const bumpMap = makeRepeatTexture(bumpCanvas, 18, 18);
+
+  if (size === 256) {
+    sharedCarbon256 = { roughnessMap, bumpMap };
+    return {
+      roughnessMap,
+      bumpMap,
+      dispose: () => {},
+    };
+  }
 
   return {
     roughnessMap,
@@ -372,6 +407,7 @@ export function createTyreSidewallTexture(
   }
 
   const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.generateMipmaps = true;
@@ -522,52 +558,26 @@ function drawTeamPattern(
   ctx.fillRect(w * 0.2, h * 0.475, w * 0.6, h * 0.05);
 }
 
-/**
- * Generates trademark-safe broadcast-grade procedural motorsport liveries,
- * twill carbon fiber maps, and compound tyre sidewall textures.
- */
-export function getTeamLiveryTextures(
+function createLiveryCanvasTexture(
   teamIdOrTeam: TeamLike,
   options: LiveryGeneratorOptions = {}
-): GeneratedLiveryTextures {
-  const {
-    raceNumber,
-    width = 1024,
-    height = 1024,
-    tyreCompound = 'soft',
-    eraId,
-  } = options;
+): THREE.CanvasTexture | null {
+  const { raceNumber, width = 1024, height = 1024 } = options;
 
   if (typeof document === 'undefined') {
-    return {
-      liveryMap: null,
-      carbonRoughnessMap: null,
-      carbonBumpMap: null,
-      tyreSidewallMap: null,
-      dispose: () => {},
-    };
+    return null;
   }
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-
   if (!ctx) {
-    return {
-      liveryMap: null,
-      carbonRoughnessMap: null,
-      carbonBumpMap: null,
-      tyreSidewallMap: null,
-      dispose: () => {},
-    };
+    return null;
   }
 
   const style = resolveTeamPalette(teamIdOrTeam);
   const numberLabel = raceNumber !== undefined ? String(raceNumber) : style.defaultNumber;
-  const carbon = createCarbonWeaveTextures(256);
-  const effectiveCompound = eraId === '1950s_front_engine' ? 'vintage' : tyreCompound;
-  const tyre = createTyreSidewallTexture(effectiveCompound, 512);
 
   drawTeamPattern(ctx, width, height, style);
 
@@ -617,6 +627,7 @@ export function getTeamLiveryTextures(
   ctx.fillText('F1 // ARCHIVE', width * 0.58, height * 0.5);
 
   const liveryMap = new THREE.CanvasTexture(canvas);
+  liveryMap.colorSpace = THREE.SRGBColorSpace;
   liveryMap.wrapS = THREE.RepeatWrapping;
   liveryMap.wrapT = THREE.RepeatWrapping;
   liveryMap.generateMipmaps = true;
@@ -624,6 +635,33 @@ export function getTeamLiveryTextures(
   liveryMap.magFilter = THREE.LinearFilter;
   liveryMap.anisotropy = 8;
   liveryMap.needsUpdate = true;
+  return liveryMap;
+}
+
+/**
+ * Generates trademark-safe broadcast-grade procedural motorsport liveries,
+ * twill carbon fiber maps, and compound tyre sidewall textures.
+ */
+export function getTeamLiveryTextures(
+  teamIdOrTeam: TeamLike,
+  options: LiveryGeneratorOptions = {}
+): GeneratedLiveryTextures {
+  const { tyreCompound = 'soft', eraId } = options;
+  const liveryMap = createLiveryCanvasTexture(teamIdOrTeam, options);
+
+  if (!liveryMap) {
+    return {
+      liveryMap: null,
+      carbonRoughnessMap: null,
+      carbonBumpMap: null,
+      tyreSidewallMap: null,
+      dispose: () => {},
+    };
+  }
+
+  const carbon = createCarbonWeaveTextures(256);
+  const effectiveCompound = eraId === '1950s_front_engine' ? 'vintage' : tyreCompound;
+  const tyre = createTyreSidewallTexture(effectiveCompound, 512);
 
   return {
     liveryMap,
@@ -639,8 +677,8 @@ export function getTeamLiveryTextures(
 }
 
 /**
- * Backward compatibility helper returning only the livery texture.
+ * Backward compatibility helper returning only the livery texture (without leaking auxiliary textures).
  */
 export function getTeamLiveryTexture(team: Team): THREE.CanvasTexture | null {
-  return getTeamLiveryTextures(team).liveryMap;
+  return createLiveryCanvasTexture(team);
 }
