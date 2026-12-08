@@ -19,10 +19,10 @@ export const DriverComparison: React.FC = () => {
   const drivers: Driver[] = useMemo(() => getAllDrivers(), []);
   const [searchParams] = useSearchParams();
 
-  // nuqs query state for d1, d2, and mode
+  // nuqs query state for d1, d2, and mode (leave d1/d2 nullable so legacy ?a=/ ?b= params work cleanly)
   const [params, setParams] = useQueryStates({
-    d1: parseAsString.withDefault('VER'),
-    d2: parseAsString.withDefault('HAM'),
+    d1: parseAsString,
+    d2: parseAsString,
     mode: parseAsStringLiteral(['raw', 'normalized'] as const).withDefault('raw'),
   });
 
@@ -97,11 +97,10 @@ export const DriverComparison: React.FC = () => {
     gcTime: 24 * 60 * 60 * 1000
   });
 
-  const [copied, setCopied] = useState(false);
   const [isExportingPoster, setIsExportingPoster] = useState(false);
 
-  const handleSelectA = (newId: string) => setParams({ d1: newId });
-  const handleSelectB = (newId: string) => setParams({ d2: newId });
+  const handleSelectA = (newId: string) => setParams({ d1: newId, a: null } as Record<string, string | null>);
+  const handleSelectB = (newId: string) => setParams({ d2: newId, b: null } as Record<string, string | null>);
   const handleSelectPair = (newA: string, newB: string) => setParams({ d1: newA, d2: newB });
   const handleSwap = () => {
     const nextA = driverB.code || driverB.id;
@@ -109,21 +108,6 @@ export const DriverComparison: React.FC = () => {
     setParams({ d1: nextA, d2: nextB });
   };
   const handleModeToggle = (newMode: 'raw' | 'normalized') => setParams({ mode: newMode });
-
-  const handleCopyShareLink = async () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const url = `${origin}/drivers/compare?d1=${driverA.code || driverA.id}&d2=${driverB.code || driverB.id}&mode=${mode}`;
-    try {
-      if (navigator.clipboard) {
-        await navigator.clipboard.writeText(url);
-      }
-    } catch {
-      // Fallback
-    } finally {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
-    }
-  };
 
   const handleExportPoster = async () => {
     setIsExportingPoster(true);
@@ -148,18 +132,18 @@ export const DriverComparison: React.FC = () => {
   return (
     <div className="driver-comparison-page w-full max-w-[1920px] mx-auto py-2 space-y-6">
       {/* Header Banner */}
-      <div className="border border-slate-800 rounded-lg p-6 bg-[#0f172a]/80 backdrop-blur-md">
+      <div className="border border-white/10 rounded-lg p-6 bg-[#11151E]/90 backdrop-blur-md">
         <div className="flex items-center justify-between gap-4 mb-2 flex-wrap">
           <span className="font-telemetry text-xs text-cyan-400 tracking-wider">// TELEMETRY COMPARATOR</span>
           <div className="flex items-center gap-2">
             <InspectQueryButton
               query={{
                 title: `${driverA.name} vs ${driverB.name} Career Query (SQLite)`,
-                sql: `SELECT d.name, d.abbreviation, COUNT(CASE WHEN rr.position_number = 1 THEN 1 END) AS wins, COUNT(*) AS total_races FROM driver d JOIN race_result rr ON d.id = rr.driver_id WHERE d.id IN ('${driverA.id}', '${driverB.id}') GROUP BY d.id;`,
+                sql: `SELECT d.name, d.abbreviation, COUNT(CASE WHEN rr.position_number = 1 THEN 1 END) AS wins, COUNT(*) AS total_races FROM driver d JOIN race_result rr ON d.id = rr.driver_id WHERE d.id IN ('${driverA.id.replace(/'/g, "''")}', '${driverB.id.replace(/'/g, "''")}') GROUP BY d.id;`,
               }}
               label="H2H SQL"
             />
-            <span className="font-telemetry text-xs text-slate-400 border border-slate-700/80 px-2 py-0.5 rounded">
+            <span className="font-telemetry text-xs text-slate-400 border border-white/10 px-2 py-0.5 rounded">
               HEAD-TO-HEAD BENCHMARK
             </span>
             <CopyShareLinkButton />
@@ -195,9 +179,7 @@ export const DriverComparison: React.FC = () => {
         onSwap={handleSwap}
         onToggleMode={handleModeToggle}
         onExportPoster={handleExportPoster}
-        onCopyShareLink={handleCopyShareLink}
         isExportingPoster={isExportingPoster}
-        copied={copied}
       />
 
       {/* Teammate Head-to-Head Panel (When pilots shared a team) */}

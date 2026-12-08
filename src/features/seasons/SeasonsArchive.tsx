@@ -104,23 +104,27 @@ export const SeasonsArchive: React.FC = () => {
   }, [seasons, era]);
 
   const handleSelectSeason = (year: number) => {
-    navigate(`/seasons/${year}`);
+    const qs = searchParams.toString();
+    navigate(qs ? `/seasons/${year}?${qs}` : `/seasons/${year}`);
   };
 
   const handleJumpDecade = (targetYear: number, label?: string) => {
+    const next = new URLSearchParams(searchParams);
     if (label) {
-      setEra(label.toLowerCase() as any);
+      next.set('era', label.toLowerCase());
     }
-    navigate(`/seasons/${targetYear}`);
+    const qs = next.toString();
+    navigate(qs ? `/seasons/${targetYear}?${qs}` : `/seasons/${targetYear}`);
   };
 
   const handleSetView = (newView: 'overview' | 'chart' | 'whatif') => {
+    const next = new URLSearchParams(searchParams);
     if (newView === 'overview') {
-      searchParams.delete('view');
-      setSearchParams(searchParams, { replace: true });
+      next.delete('view');
     } else {
-      setSearchParams({ view: newView }, { replace: true });
+      next.set('view', newView);
     }
+    setSearchParams(next, { replace: true });
   };
 
   const seasonColumns: ColumnDef<Season, any>[] = useMemo(
@@ -170,8 +174,8 @@ export const SeasonsArchive: React.FC = () => {
     <div className="seasons-archive-page w-full min-w-0">
       <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start w-full">
         {/* Left Sidebar / Timing Tower */}
-        <aside className="w-full min-w-0 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Seasons list">
-          <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-slate-800/80 pb-3">
+        <aside className="w-full min-w-0 bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-4 space-y-4" aria-label="Seasons list">
+          <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-white/10 pb-3">
             <span className="text-cyan-400 font-bold whitespace-nowrap">// SELECT CAMPAIGN</span>
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-slate-400 whitespace-nowrap">{visibleSeasons.length} SEASONS</span>
@@ -183,7 +187,7 @@ export const SeasonsArchive: React.FC = () => {
             data={visibleSeasons}
             columns={seasonColumns}
             getRowId={(s) => String(s.year)}
-            selectedRowId={selectedSeason.year}
+            selectedRowId={String(selectedSeason.year)}
             getRowTeamColor={(s) => getTeamById(s.championTeamId || undefined)?.color || '#00D2FF'}
             onRowClick={(s) => handleSelectSeason(s.year)}
             maxHeightPx={560}
@@ -196,8 +200,8 @@ export const SeasonsArchive: React.FC = () => {
         {/* Main Content Area */}
         <section aria-label="Season overview and records" className="w-full min-w-0 space-y-6">
           {/* Interactive Championship Timeline */}
-          <section className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 space-y-3">
-            <div className="flex justify-between items-center text-xs font-telemetry text-slate-400 border-b border-slate-800/80 pb-2">
+          <section className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 space-y-3">
+            <div className="flex justify-between items-center text-xs font-telemetry text-slate-400 border-b border-white/10 pb-2">
               <span className="text-cyan-400 font-bold">// CHAMPIONSHIP CHRONOLOGY TIMELINE (1950 - 2026)</span>
               <span>CLICK NODE TO INSPECT ERA</span>
             </div>
@@ -210,7 +214,7 @@ export const SeasonsArchive: React.FC = () => {
                 className={`px-2 py-1 rounded border whitespace-nowrap transition-colors ${
                   era === 'all'
                     ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300 font-bold'
-                    : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'
+                    : 'bg-[#0B0E14]/80 border-white/10 text-slate-400 hover:text-white'
                 }`}
                 onClick={() => setEra('all')}
               >
@@ -223,7 +227,7 @@ export const SeasonsArchive: React.FC = () => {
                   className={`px-2 py-1 rounded border whitespace-nowrap transition-colors ${
                     (era !== 'all' ? era.toLowerCase() === d.label.toLowerCase() : currentDecade === d.label)
                       ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300 font-bold'
-                      : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'
+                      : 'bg-[#0B0E14]/80 border-white/10 text-slate-400 hover:text-white'
                   }`}
                   onClick={() => handleJumpDecade(d.targetYear, d.label)}
                 >
@@ -232,8 +236,8 @@ export const SeasonsArchive: React.FC = () => {
               ))}
             </div>
 
-            <div className="overflow-x-auto scrollbar-thin py-2">
-              <div className="flex items-center gap-3 min-w-max px-2" ref={timelineTrackRef}>
+            <div className="overflow-x-auto scrollbar-thin py-2" ref={timelineTrackRef}>
+              <div className="flex items-center gap-3 min-w-max px-2">
                 {chronologicalSeasons.map((s) => {
                   const team = getTeamById(s.championTeamId || undefined);
                   const nodeColor = team?.color || '#00D2FF';
@@ -265,8 +269,8 @@ export const SeasonsArchive: React.FC = () => {
           </section>
 
           {/* Season Header */}
-          <div className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-800/80 pb-3">
+          <div className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-white/10 pb-3">
               <span className="font-telemetry text-xs text-slate-400">FIA FORMULA ONE WORLD CHAMPIONSHIP</span>
               <div className="flex items-center gap-2 font-telemetry text-xs flex-wrap">
                 <InspectQueryButton
@@ -294,13 +298,13 @@ export const SeasonsArchive: React.FC = () => {
             </div>
 
             {/* View Mode Navigation Tabs */}
-            <div className="flex items-center gap-2 border-t border-slate-800/80 pt-4 flex-wrap">
+            <div className="flex items-center gap-2 border-t border-white/10 pt-4 flex-wrap">
               <button
                 type="button"
                 className={`season-tab-btn px-3 py-1.5 rounded text-xs font-telemetry font-bold tracking-wider transition-colors ${
                   viewMode === 'overview'
                     ? 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 active'
-                    : 'bg-slate-950/60 border border-slate-800 text-slate-400 hover:text-white'
+                    : 'bg-[#0B0E14]/80 border border-white/10 text-slate-400 hover:text-white'
                 }`}
                 onClick={() => handleSetView('overview')}
               >
@@ -311,7 +315,7 @@ export const SeasonsArchive: React.FC = () => {
                 className={`season-tab-btn px-3 py-1.5 rounded text-xs font-telemetry font-bold tracking-wider transition-colors ${
                   viewMode === 'chart'
                     ? 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 active'
-                    : 'bg-slate-950/60 border border-slate-800 text-slate-400 hover:text-white'
+                    : 'bg-[#0B0E14]/80 border border-white/10 text-slate-400 hover:text-white'
                 }`}
                 onClick={() => handleSetView('chart')}
               >
@@ -322,7 +326,7 @@ export const SeasonsArchive: React.FC = () => {
                 className={`season-tab-btn px-3 py-1.5 rounded text-xs font-telemetry font-bold tracking-wider transition-colors ${
                   viewMode === 'whatif'
                     ? 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 active'
-                    : 'bg-slate-950/60 border border-slate-800 text-slate-400 hover:text-white'
+                    : 'bg-[#0B0E14]/80 border border-white/10 text-slate-400 hover:text-white'
                 }`}
                 onClick={() => handleSetView('whatif')}
               >
@@ -360,7 +364,7 @@ export const SeasonsArchive: React.FC = () => {
             <>
               {/* Championship Podium Summary */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 border-l-4 border-l-amber-400 space-y-2">
+                <div className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 border-l-4 border-l-amber-400 space-y-2">
                   <div className="font-telemetry text-xs text-amber-400 font-bold tracking-wider">WORLD DRIVERS' CHAMPION</div>
                   <div className="text-2xl font-black text-slate-100 font-headline">{selectedSeason.championDriver}</div>
                   {selectedSeason.championDriverId ? (
@@ -372,7 +376,7 @@ export const SeasonsArchive: React.FC = () => {
                   )}
                 </div>
 
-                <div className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 border-l-4 border-l-cyan-400 space-y-2">
+                <div className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 border-l-4 border-l-cyan-400 space-y-2">
                   <div className="font-telemetry text-xs text-cyan-400 font-bold tracking-wider">CONSTRUCTORS' CHAMPION</div>
                   <div className="text-2xl font-black text-slate-100 font-headline">{selectedSeason.championTeam}</div>
                   {selectedSeason.championTeamId ? (
@@ -387,8 +391,8 @@ export const SeasonsArchive: React.FC = () => {
 
               {/* Notable Events & Milestones */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <section className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 space-y-3">
-                  <div className="flex items-center gap-2 border-b border-slate-800/80 pb-2">
+                <section className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 space-y-3">
+                  <div className="flex items-center gap-2 border-b border-white/10 pb-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-cyan-400" />
                     <h2 className="text-xs font-bold tracking-wider text-slate-200 uppercase font-telemetry">
                       ERA MILESTONES &amp; DEFINING EVENTS
@@ -404,8 +408,8 @@ export const SeasonsArchive: React.FC = () => {
                   </ul>
                 </section>
 
-                <section className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 space-y-3">
-                  <div className="flex items-center gap-2 border-b border-slate-800/80 pb-2">
+                <section className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 space-y-3">
+                  <div className="flex items-center gap-2 border-b border-white/10 pb-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
                     <h2 className="text-xs font-bold tracking-wider text-slate-200 uppercase font-telemetry">
                       HISTORICAL RECORDS &amp; BENCHMARKS

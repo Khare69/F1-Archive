@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useMemo, useState, useEffect } from 'react';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useQueryState, parseAsStringLiteral } from 'nuqs';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
@@ -22,8 +22,10 @@ import { ensureReadableTextColor } from '../../utils/colorContrast';
 export const TeamsArchive: React.FC = () => {
   const { teamId } = useParams<{ teamId?: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const allTeams = getAllTeams();
   const meta = getF1DBMetadata();
+  const [showAllHistoric, setShowAllHistoric] = useState(false);
 
   const [grid, setGrid] = useQueryState(
     'grid',
@@ -69,10 +71,27 @@ export const TeamsArchive: React.FC = () => {
   });
 
   const teamDrivers = getTeamDrivers(selectedTeam.id);
+  const { activeDrivers, historicalDrivers } = useMemo(() => {
+    const byRank = (a: (typeof teamDrivers)[number], b: (typeof teamDrivers)[number]) =>
+      b.championships - a.championships || b.wins - a.wins || a.name.localeCompare(b.name);
+    return {
+      activeDrivers: teamDrivers.filter((d) => d.isActive2026).sort(byRank),
+      historicalDrivers: teamDrivers.filter((d) => !d.isActive2026).sort(byRank),
+    };
+  }, [teamDrivers]);
+
+  useEffect(() => {
+    setShowAllHistoric(false);
+  }, [selectedTeam.id]);
+
+  const displayedHistoricalDrivers = showAllHistoric
+    ? historicalDrivers
+    : historicalDrivers.slice(0, 8);
+
   const readableTeamColor = ensureReadableTextColor(selectedTeam.color);
 
   const handleSelectTeam = (id: string) => {
-    navigate(`/teams/${id}`);
+    navigate(`/teams/${id}${location.search}`);
   };
 
   const teamColumns: ColumnDef<Team>[] = useMemo(
@@ -132,8 +151,8 @@ export const TeamsArchive: React.FC = () => {
     <div className="teams-archive-page w-full min-w-0">
       <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] gap-6 items-start w-full">
         {/* Left Sidebar / Timing Tower */}
-        <aside className="w-full min-w-0 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Constructors list">
-          <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-slate-800/80 pb-3">
+        <aside className="w-full min-w-0 bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-4 space-y-4" aria-label="Constructors list">
+          <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-white/10 pb-3">
             <span className="text-cyan-400 font-bold whitespace-nowrap">// CONSTRUCTORS</span>
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-slate-400 whitespace-nowrap">{visibleTeams.length} TEAMS</span>
@@ -142,7 +161,7 @@ export const TeamsArchive: React.FC = () => {
           </div>
 
           {/* Filter Tabs: Active 2026 / Historic / All */}
-          <div className="flex flex-wrap gap-1.5 bg-slate-950/60 p-1.5 rounded border border-slate-800">
+          <div className="flex flex-wrap gap-1.5 bg-[#0B0E14]/80 p-1.5 rounded border border-white/10">
             <button
               type="button"
               className={`flex-1 min-w-fit px-2 py-1.5 text-[11px] font-telemetry font-bold whitespace-nowrap rounded transition-colors ${
@@ -197,12 +216,12 @@ export const TeamsArchive: React.FC = () => {
         <section aria-label="Constructor profile and specifications" className="w-full min-w-0 space-y-6">
           {/* Team Hero Header */}
           <div
-            className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-6 relative overflow-hidden"
+            className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-6 relative overflow-hidden"
             style={{ borderLeft: `4px solid ${selectedTeam.color}` }}
           >
             <div className="flex flex-col sm:flex-row justify-between items-start gap-6">
               <div className="flex items-center gap-4 min-w-0">
-                <div className="w-16 h-16 shrink-0 rounded bg-slate-900 border border-slate-700/60 p-2 flex items-center justify-center">
+                <div className="w-16 h-16 shrink-0 rounded bg-[#0B0E14]/80 border border-white/10 p-2 flex items-center justify-center">
                   <FallbackImage
                     src={selectedTeam.logoUrl}
                     alt={`${selectedTeam.name} Logo`}
@@ -238,7 +257,7 @@ export const TeamsArchive: React.FC = () => {
 
               <div className="shrink-0">
                 <Link
-                  to={`/cars/${selectedTeam.id}`}
+                  to={`/lab/${selectedTeam.id}`}
                   className="inline-flex items-center gap-2 px-3.5 py-2 rounded text-xs font-telemetry font-bold tracking-wider uppercase border transition-colors hover:brightness-125 whitespace-nowrap"
                   style={{
                     borderColor: selectedTeam.color,
@@ -283,22 +302,25 @@ export const TeamsArchive: React.FC = () => {
             />
           </div>
 
-          {/* Current Active Pilots */}
-          {teamDrivers.length > 0 && (
-            <section className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 space-y-4">
-              <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3">
-                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: selectedTeam.color }} />
-                <h2 className="text-sm font-bold tracking-wider text-slate-200 uppercase font-telemetry">
-                  // OFFICIAL PILOTS ROSTER
-                </h2>
+          {/* Active 2026 Pilots */}
+          {activeDrivers.length > 0 && (
+            <section className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: selectedTeam.color }} />
+                  <h2 className="text-sm font-bold tracking-wider text-slate-200 uppercase font-telemetry">
+                    // 2026 ACTIVE PILOTS
+                  </h2>
+                </div>
+                <span className="font-telemetry text-[11px] text-cyan-400">{activeDrivers.length} ACTIVE</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {teamDrivers.map((driver) => (
+                {activeDrivers.map((driver) => (
                   <Link
                     key={driver.id}
                     to={`/drivers/${driver.id}`}
-                    className="flex items-center justify-between p-3.5 rounded bg-slate-950/60 border border-slate-800 hover:border-slate-700 transition-colors"
+                    className="flex items-center justify-between p-3.5 rounded bg-[#0B0E14]/80 border border-white/10 hover:border-white/25 transition-colors"
                     style={{ borderLeft: `3px solid ${selectedTeam.color}` }}
                   >
                     <div>
@@ -320,9 +342,61 @@ export const TeamsArchive: React.FC = () => {
             </section>
           )}
 
+          {/* Historical Drivers Roster */}
+          {historicalDrivers.length > 0 && (
+            <section className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-500" />
+                  <h2 className="text-sm font-bold tracking-wider text-slate-200 uppercase font-telemetry">
+                    // HISTORICAL DRIVERS ROSTER
+                  </h2>
+                </div>
+                <span className="font-telemetry text-[11px] text-slate-400">{historicalDrivers.length} PILOTS</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {displayedHistoricalDrivers.map((driver) => (
+                  <Link
+                    key={driver.id}
+                    to={`/drivers/${driver.id}`}
+                    className="flex items-center justify-between p-3.5 rounded bg-[#0B0E14]/80 border border-white/10 hover:border-white/25 transition-colors"
+                    style={{ borderLeft: `3px solid ${selectedTeam.color}` }}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-telemetry font-bold text-sm" style={{ color: readableTeamColor }}>
+                          {driver.number ? `#${driver.number}` : driver.code || '—'}
+                        </span>
+                        <span className="font-bold text-slate-100 text-sm">{driver.name}</span>
+                      </div>
+                      <div className="font-telemetry text-xs text-slate-400 mt-1">
+                        <span>{driver.country}</span> • <span>{driver.wins} WINS</span>
+                        {driver.championships > 0 && <span className="text-amber-400 ml-1">• {driver.championships}x WDC</span>}
+                      </div>
+                    </div>
+                    <span className="text-slate-500 font-telemetry">→</span>
+                  </Link>
+                ))}
+              </div>
+
+              {historicalDrivers.length > 8 && (
+                <div className="pt-1 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllHistoric((prev) => !prev)}
+                    className="px-3.5 py-1.5 rounded bg-[#0B0E14]/80 border border-white/10 hover:border-white/25 text-xs font-telemetry font-bold text-slate-300 hover:text-white transition-colors"
+                  >
+                    {showAllHistoric ? 'Show fewer' : `Show all (${historicalDrivers.length})`}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Technical Specifications */}
-          <section className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 space-y-4">
-            <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3">
+          <section className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-white/10 pb-3">
               <span className="w-2.5 h-2.5 rounded-full bg-cyan-400" />
               <h2 className="text-sm font-bold tracking-wider text-slate-200 uppercase font-telemetry">
                 TECHNICAL SPECIFICATIONS & ARCHITECTURE
@@ -330,27 +404,27 @@ export const TeamsArchive: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
+              <div className="bg-[#0B0E14]/80 p-3 rounded border border-white/10">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">POWER UNIT</span>
                 <strong className="text-slate-200 text-sm font-headline block mt-1">{displayedPowerUnit}</strong>
               </div>
-              <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
+              <div className="bg-[#0B0E14]/80 p-3 rounded border border-white/10">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">CHASSIS</span>
                 <strong className="text-slate-200 text-sm font-headline block mt-1">{displayedChassis}</strong>
               </div>
-              <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
+              <div className="bg-[#0B0E14]/80 p-3 rounded border border-white/10">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">MINIMUM WEIGHT</span>
                 <strong className="text-slate-200 text-sm font-headline block mt-1">{displayedWeight}</strong>
               </div>
-              <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
+              <div className="bg-[#0B0E14]/80 p-3 rounded border border-white/10">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">AERODYNAMICS</span>
                 <strong className="text-slate-200 text-sm font-headline block mt-1">{displayedAero}</strong>
               </div>
-              <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
+              <div className="bg-[#0B0E14]/80 p-3 rounded border border-white/10">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">TOP SPEED</span>
                 <strong className="text-slate-200 text-sm font-headline block mt-1">{selectedTeam.specs.topSpeed}</strong>
               </div>
-              <div className="bg-slate-950/60 p-3 rounded border border-slate-800/60">
+              <div className="bg-[#0B0E14]/80 p-3 rounded border border-white/10">
                 <span className="font-telemetry text-[10px] text-slate-500 block uppercase">TEAM PRINCIPAL</span>
                 <strong className="text-slate-200 text-sm font-headline block mt-1">{selectedTeam.principal}</strong>
               </div>

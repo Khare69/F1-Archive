@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQueryState, parseAsStringLiteral, parseAsInteger } from 'nuqs';
 import { getAllCircuits, getCircuitById, getF1DBMetadata } from '../../data/dataService';
 import { StatCard } from '../../components/StatCard/StatCard';
@@ -15,7 +15,7 @@ import { InspectQueryButton } from '../../components/DevTools/InspectQueryButton
 
 const MODERN_CALENDAR_IDS = new Set([
   'bahrain', 'jeddah', 'melbourne', 'suzuka', 'shanghai', 'miami',
-  'imola', 'monaco', 'montreal', 'catalunya', 'spielberg', 'silverstone',
+  'madring', 'monaco', 'montreal', 'catalunya', 'spielberg', 'silverstone',
   'hungaroring', 'spa-francorchamps', 'zandvoort', 'monza', 'baku',
   'marina-bay', 'austin', 'mexico-city', 'interlagos', 'las-vegas',
   'lusail', 'yas-marina'
@@ -23,6 +23,7 @@ const MODERN_CALENDAR_IDS = new Set([
 
 export const CircuitsArchive: React.FC = () => {
   const { circuitId } = useParams<{ circuitId?: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const allCircuits = getAllCircuits();
   const meta = getF1DBMetadata();
@@ -40,7 +41,6 @@ export const CircuitsArchive: React.FC = () => {
 
   const [filterMode, setFilterMode] = useState<'all' | 'overtaking' | 'high_downforce'>('all');
   const [activeBottomTab, setActiveBottomTab] = useState<'winners' | 'eras'>('winners');
-  const [searchQuery] = useState('');
 
   const defaultCircuit = useMemo(() => {
     return (
@@ -55,25 +55,23 @@ export const CircuitsArchive: React.FC = () => {
   const selectedCircuit = getCircuitById(circuitId) || defaultCircuit!;
 
   // Lazy circuit geometry fetch
-  const { data: geometryData } = useCircuitGeometry(selectedCircuit?.id);
+  const { data: geometryData, isLoading: isLoadingGeometry } = useCircuitGeometry(selectedCircuit?.id);
 
   // Grouped circuits list
   const { modernCircuits, historicCircuits } = useMemo(() => {
-    const clean = searchQuery.trim().toLowerCase();
-    const filtered = clean
-      ? allCircuits.filter(
-          (c) =>
-            c.name.toLowerCase().includes(clean) ||
-            c.country.toLowerCase().includes(clean) ||
-            c.city.toLowerCase().includes(clean)
-        )
-      : allCircuits;
-
     return {
-      modernCircuits: filtered.filter((c) => MODERN_CALENDAR_IDS.has(c.id)),
-      historicCircuits: filtered.filter((c) => !MODERN_CALENDAR_IDS.has(c.id))
+      modernCircuits: allCircuits.filter((c) => MODERN_CALENDAR_IDS.has(c.id)),
+      historicCircuits: allCircuits.filter((c) => !MODERN_CALENDAR_IDS.has(c.id))
     };
-  }, [allCircuits, searchQuery]);
+  }, [allCircuits]);
+
+  const handleSelectCircuit = (nextCircuitId: string) => {
+    // Preserve ?view= and ?color= across circuit switches, but drop ?corner= so previous turn focus doesn't leak
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('corner');
+    const qs = nextParams.toString();
+    navigate(qs ? `/circuits/${nextCircuitId}?${qs}` : `/circuits/${nextCircuitId}`);
+  };
 
   // Curated corners vs. fallback apexes
   const curatedCorners = useMemo(() => getCuratedCorners(selectedCircuit.id), [selectedCircuit.id]);
@@ -117,17 +115,19 @@ export const CircuitsArchive: React.FC = () => {
     canonicalPath: `/circuits/${selectedCircuit.id}`
   });
 
+  const activeCoordinates = geometryData?.coordinates || selectedCircuit.trackCoordinates;
+
   return (
-    <div className="circuits-archive-page w-full min-h-screen bg-[#07090E] text-slate-200 p-4 lg:p-6 space-y-5 flex flex-col">
+    <div className="circuits-archive-page w-full min-w-0 text-slate-200 space-y-5 flex flex-col">
       {/* ── Top Header Strip ── */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 bg-[#0B0E14] border border-white/10 rounded-lg">
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 bg-[#11151E]/90 border border-white/10 rounded-lg">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           {/* Circuit Selector Dropdown */}
           <div className="relative">
             <select
               value={selectedCircuit.id}
-              onChange={(e) => navigate(`/circuits/${e.target.value}`)}
-              className="bg-[#121620] text-white font-mono text-sm border border-white/20 rounded px-3 py-2 pr-8 focus:outline-none focus:border-sky-500 cursor-pointer"
+              onChange={(e) => handleSelectCircuit(e.target.value)}
+              className="bg-[#0B0E14] text-white font-mono text-sm border border-white/15 rounded px-3 py-2 pr-8 focus:outline-none focus:border-cyan-500 cursor-pointer"
               aria-label="Select Grand Prix Circuit"
             >
               <optgroup label="2026 Active Modern Calendar">
@@ -148,7 +148,7 @@ export const CircuitsArchive: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-mono px-2 py-0.5 rounded bg-sky-950/70 text-sky-400 border border-sky-500/30">
+            <span className="text-xs font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
               {selectedCircuit.type ? `${selectedCircuit.type.toUpperCase()} TRACK` : 'PERMANENT TRACK'}
             </span>
             <span className="text-xs font-mono text-slate-400">
@@ -164,7 +164,7 @@ export const CircuitsArchive: React.FC = () => {
           <InspectQueryButton
             query={{
               title: `${selectedCircuit.name} Historical Grand Prix Winners (SQLite)`,
-              sql: `SELECT r.year, r.round, r.official_name, d.name AS winner FROM race r JOIN race_result rr ON r.id = rr.race_id JOIN driver d ON rr.driver_id = d.id WHERE r.circuit_id = '${selectedCircuit.id}' AND rr.position_number = 1 ORDER BY r.year DESC LIMIT 20;`,
+              sql: `SELECT r.year, r.round, r.official_name, d.name AS winner FROM race r JOIN race_result rr ON r.id = rr.race_id JOIN driver d ON rr.driver_id = d.id WHERE r.circuit_id = '${selectedCircuit.id.replace(/'/g, "''")}' AND rr.position_number = 1 ORDER BY r.year DESC LIMIT 20;`,
             }}
             label="Circuit SQL"
           />
@@ -195,7 +195,7 @@ export const CircuitsArchive: React.FC = () => {
         />
         <StatCard
           label="ELEVATION CHANGE"
-          value={geometryData?.elevationDeltaM ? `${geometryData.elevationDeltaM}m` : selectedCircuit.elevation || 'N/A'}
+          value={geometryData?.elevationDeltaM != null ? `${geometryData.elevationDeltaM}m` : selectedCircuit.elevation || 'N/A'}
           subtext={geometryData?.elevationSource === 'open-meteo-srtm' ? 'Open-Meteo SRTM' : 'Altitude Delta'}
           accentColor="#FFD700"
         />
@@ -221,22 +221,33 @@ export const CircuitsArchive: React.FC = () => {
       <section aria-label="Circuit geometry and corner inspector" className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left 65%: 3D Elevation / 2D SVG Viewport */}
         <div className="lg:col-span-8 flex flex-col">
-          <Track3DViewer
-            circuitName={selectedCircuit.name}
-            coordinates={geometryData?.coordinates || selectedCircuit.trackCoordinates || []}
-            elevationDeltaM={geometryData?.elevationDeltaM ?? null}
-            elevationSource={geometryData?.elevationSource}
-            trackSpanMeters={geometryData?.trackSpanMeters}
-            viewMode={viewMode}
-            onViewModeChange={(m) => setViewMode(m)}
-            colorMode={colorMode}
-            onColorModeChange={(c) => setColorMode(c)}
-            corners={corners}
-            selectedCornerNumber={selectedCornerNumber}
-            cameraFocusCornerNumber={cameraFocusCornerNumber}
-            onSelectCorner={handleSelectCorner}
-            filterMode={filterMode}
-          />
+          {isLoadingGeometry && !activeCoordinates?.length ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="h-[540px] w-full rounded-lg border border-white/10 bg-[#11151E]/90 flex flex-col items-center justify-center gap-3 text-slate-400 font-mono text-xs"
+            >
+              <div className="w-7 h-7 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+              <span>LOADING CIRCUIT TOPOGRAPHY...</span>
+            </div>
+          ) : (
+            <Track3DViewer
+              circuitName={selectedCircuit.name}
+              coordinates={activeCoordinates}
+              elevationDeltaM={geometryData?.elevationDeltaM ?? null}
+              elevationSource={geometryData?.elevationSource}
+              trackSpanMeters={geometryData?.trackSpanMeters}
+              viewMode={viewMode}
+              onViewModeChange={(m) => setViewMode(m)}
+              colorMode={colorMode}
+              onColorModeChange={(c) => setColorMode(c)}
+              corners={corners}
+              selectedCornerNumber={selectedCornerNumber}
+              cameraFocusCornerNumber={cameraFocusCornerNumber}
+              onSelectCorner={handleSelectCorner}
+              filterMode={filterMode}
+            />
+          )}
         </div>
 
         {/* Right 35%: Corner DNA Inspector */}
@@ -254,15 +265,15 @@ export const CircuitsArchive: React.FC = () => {
       </section>
 
       {/* ── Bottom Section: Past Winners & Eras ── */}
-      <section className="bg-[#0B0E14] border border-white/10 rounded-lg p-4">
+      <section className="bg-[#11151E]/90 border border-white/10 rounded-lg p-4">
         <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
           <div className="flex gap-2">
             <button
               type="button"
               className={`px-3 py-1.5 rounded font-mono text-xs transition-colors ${
                 activeBottomTab === 'winners'
-                  ? 'bg-sky-500 text-black font-bold'
-                  : 'bg-white/5 text-slate-400 hover:text-white'
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold'
+                  : 'bg-[#0B0E14]/80 border border-white/10 text-slate-400 hover:text-white'
               }`}
               onClick={() => setActiveBottomTab('winners')}
             >
@@ -272,8 +283,8 @@ export const CircuitsArchive: React.FC = () => {
               type="button"
               className={`px-3 py-1.5 rounded font-mono text-xs transition-colors ${
                 activeBottomTab === 'eras'
-                  ? 'bg-sky-500 text-black font-bold'
-                  : 'bg-white/5 text-slate-400 hover:text-white'
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold'
+                  : 'bg-[#0B0E14]/80 border border-white/10 text-slate-400 hover:text-white'
               }`}
               onClick={() => setActiveBottomTab('eras')}
             >
@@ -283,7 +294,7 @@ export const CircuitsArchive: React.FC = () => {
 
           <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">
             Last 10 Editions — Full history available in{' '}
-            <Link to="/historian" className="text-sky-400 hover:underline">
+            <Link to="/historian" className="text-cyan-400 hover:underline">
               SQL Historian ↗
             </Link>
           </span>
@@ -292,7 +303,7 @@ export const CircuitsArchive: React.FC = () => {
         {activeBottomTab === 'winners' ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left font-mono text-xs" aria-label={`Recent winners at ${selectedCircuit.name}`}>
-              <thead className="bg-black/40 text-slate-400 border-b border-white/10">
+              <thead className="bg-[#0B0E14]/80 text-slate-400 border-b border-white/10">
                 <tr>
                   <th className="p-2.5">YEAR</th>
                   <th className="p-2.5">WINNER</th>
@@ -307,10 +318,12 @@ export const CircuitsArchive: React.FC = () => {
                       key={`${w.year}-${w.round ?? w.raceName ?? w.driverId ?? w.driverName}-${idx}`}
                       className="hover:bg-white/5 transition-colors"
                     >
-                      <td className="p-2.5 text-sky-400 font-bold">{w.year}</td>
+                      <td className="p-2.5 text-cyan-400 font-bold">{w.year}</td>
                       <td className="p-2.5 text-white font-semibold">{w.driverName}</td>
                       <td className="p-2.5 text-slate-300">{w.constructorName}</td>
-                      <td className="p-2.5 text-center text-slate-400">P{w.gridPosition ?? 'N/A'}</td>
+                      <td className="p-2.5 text-center text-slate-400">
+                        {w.gridPosition != null ? `P${w.gridPosition}` : 'N/A'}
+                      </td>
                     </tr>
                   ))
                 ) : (
@@ -330,13 +343,13 @@ export const CircuitsArchive: React.FC = () => {
                 <div
                   key={layout.layoutId}
                   className={`p-3 rounded border font-mono text-xs ${
-                    layout.effective ? 'bg-sky-950/20 border-sky-500/50' : 'bg-black/30 border-white/5'
+                    layout.effective ? 'bg-cyan-500/10 border-cyan-500/40' : 'bg-[#0B0E14]/70 border-white/10'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
                     <strong className="text-white">{layout.layoutId}</strong>
                     {layout.effective && (
-                      <span className="px-1.5 py-0.5 bg-sky-500 text-black text-[9px] font-bold rounded">
+                      <span className="px-1.5 py-0.5 bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[9px] font-bold rounded">
                         CURRENT
                       </span>
                     )}

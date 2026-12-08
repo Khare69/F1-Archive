@@ -1,4 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  fetchOpenF1Drivers,
+  type OpenF1Driver,
+} from '../../../api/openF1Client';
 import {
   buildOpenF1TelemetryComparison,
   fetchOpenF1Sessions,
@@ -13,6 +17,13 @@ export interface LiveSessionLoaderProps {
 
 const OPENF1_YEARS = [2026, 2025, 2024, 2023];
 
+function parsePositiveInt(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const num = Number.parseInt(trimmed, 10);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
 export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
   onPackLoaded,
   className = '',
@@ -21,11 +32,101 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
   const [selectedYear, setSelectedYear] = useState<number>(2024);
   const [sessions, setSessions] = useState<OpenF1Session[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
-  const [sessionKey, setSessionKey] = useState<number>(9158); // Silverstone 2023 Qualifying sample
-  const [driverA, setDriverA] = useState<number>(1); // Verstappen
-  const [driverB, setDriverB] = useState<number>(4); // Norris
+
+  // Store numeric inputs as draft strings so users can clear/backspace freely while editing
+  const [sessionKeyInput, setSessionKeyInput] = useState<string>('9158');
+  const [driverAInput, setDriverAInput] = useState<string>('1');
+  const [driverBInput, setDriverBInput] = useState<string>('4');
+
+  const [sessionDrivers, setSessionDrivers] = useState<OpenF1Driver[]>([]);
+  const [isLoadingDrivers, setIsLoadingDrivers] = useState(false);
+  const [manualDriverMode, setManualDriverMode] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loadedDriverSessionRef = useRef<number | null>(null);
+  const immediateLookupRef = useRef(false);
+
+  const parsedSessionKey = parsePositiveInt(sessionKeyInput);
+
+  // Rate-limit-safe driver lookup for the active sessionKey (immediate on select, ~400ms debounce on typing)
+  useEffect(() => {
+    if (!isOpen || !parsedSessionKey) {
+      return;
+    }
+    if (loadedDriverSessionRef.current === parsedSessionKey) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const delayMs = immediateLookupRef.current ? 0 : 400;
+    immediateLookupRef.current = false;
+
+    const timer = window.setTimeout(async () => {
+      setIsLoadingDrivers(true);
+      try {
+        const rawDrivers = await fetchOpenF1Drivers(parsedSessionKey, controller.signal);
+        if (controller.signal.aborted) return;
+
+        const deduped = new Map<number, OpenF1Driver>();
+        for (const drv of rawDrivers) {
+          if (drv.driver_number > 0 && !deduped.has(drv.driver_number)) {
+            deduped.set(drv.driver_number, drv);
+          }
+        }
+        const sortedDrivers = Array.from(deduped.values()).sort(
+          (a, b) => a.driver_number - b.driver_number
+        );
+
+        loadedDriverSessionRef.current = parsedSessionKey;
+        setSessionDrivers(sortedDrivers);
+
+        if (sortedDrivers.length > 0) {
+          setManualDriverMode(false);
+          setDriverAInput((prev) => {
+            const p = parsePositiveInt(prev);
+            return p && sortedDrivers.some((d) => d.driver_number === p)
+              ? prev
+              : String(sortedDrivers[0].driver_number);
+          });
+          setDriverBInput((prev) => {
+            const p = parsePositiveInt(prev);
+            if (p && sortedDrivers.some((d) => d.driver_number === p)) {
+              return prev;
+            }
+            const fallback = sortedDrivers[1] || sortedDrivers[0];
+            return String(fallback.driver_number);
+          });
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          // Graceful manual numeric fallback without disrupting user entry
+          setSessionDrivers([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingDrivers(false);
+        }
+      }
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, parsedSessionKey]);
+
+  const handleYearChange = (nextYear: number) => {
+    setSelectedYear(nextYear);
+    setSessions([]);
+    setErrorMsg(null);
+  };
+
+  const handleSelectSessionKeyImmediate = (nextKey: number) => {
+    immediateLookupRef.current = true;
+    loadedDriverSessionRef.current = null;
+    setSessionKeyInput(String(nextKey));
+  };
 
   const handleFetchSessionsForYear = async (year: number) => {
     setSelectedYear(year);
@@ -36,7 +137,7 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
       const sorted = [...list].sort((a, b) => b.session_key - a.session_key);
       setSessions(sorted);
       if (sorted[0]) {
-        setSessionKey(sorted[0].session_key);
+        handleSelectSessionKeyImmediate(sorted[0].session_key);
       }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to browse OpenF1 sessions for that year.');
@@ -47,12 +148,21 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
 
   const handleFetchComparison = async (e: React.FormEvent) => {
     e.preventDefault();
+    const sessionNum = parsePositiveInt(sessionKeyInput);
+    const driverANum = parsePositiveInt(driverAInput);
+    const driverBNum = parsePositiveInt(driverBInput);
+
+    if (!sessionNum || !driverANum || !driverBNum) {
+      setErrorMsg('Please enter valid positive numbers for Session Key, Driver A, and Driver B.');
+      return;
+    }
+
     setIsLoading(true);
     setErrorMsg(null);
 
     try {
-      const selectedSession = sessions.find((s) => s.session_key === sessionKey);
-      const pack = await buildOpenF1TelemetryComparison(sessionKey, driverA, driverB, {
+      const selectedSession = sessions.find((s) => s.session_key === sessionNum);
+      const pack = await buildOpenF1TelemetryComparison(sessionNum, driverANum, driverBNum, {
         sessionMeta: selectedSession,
       });
       onPackLoaded(pack);
@@ -71,6 +181,8 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
       setIsLoading(false);
     }
   };
+
+  const showDriverDropdowns = sessionDrivers.length > 0 && !manualDriverMode;
 
   return (
     <div className={`rounded-lg border border-white/10 bg-[#11151E] p-4 text-white shadow-xl ${className}`}>
@@ -105,7 +217,7 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
                 <select
                   id="openf1-year-select"
                   value={selectedYear}
-                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  onChange={(e) => handleYearChange(Number(e.target.value))}
                   className="flex-1 rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8]"
                 >
                   {OPENF1_YEARS.map((yr) => (
@@ -131,9 +243,12 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
               </label>
               <select
                 id="openf1-session-picker"
-                value={sessions.length > 0 ? sessionKey : ''}
+                value={sessions.length > 0 && parsedSessionKey ? parsedSessionKey : ''}
                 disabled={sessions.length === 0}
-                onChange={(e) => setSessionKey(Number(e.target.value) || sessionKey)}
+                onChange={(e) => {
+                  const chosen = Number(e.target.value);
+                  if (chosen > 0) handleSelectSessionKeyImmediate(chosen);
+                }}
                 className="w-full rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8] disabled:opacity-50"
               >
                 {sessions.length === 0 ? (
@@ -152,13 +267,14 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
             <div>
               <label htmlFor="session-key-input" className="block text-[10px] text-[#8494AB] uppercase mb-1">
-                SESSION KEY
+                SESSION KEY {isLoadingDrivers && <span className="text-[#38BDF8] ml-1">• SYNCING DRIVERS...</span>}
               </label>
               <input
                 id="session-key-input"
                 type="number"
-                value={sessionKey}
-                onChange={(e) => setSessionKey(parseInt(e.target.value, 10) || 0)}
+                min={1}
+                value={sessionKeyInput}
+                onChange={(e) => setSessionKeyInput(e.target.value)}
                 className="w-full rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8]"
                 placeholder="e.g. 9158"
                 required
@@ -166,33 +282,76 @@ export const LiveSessionLoader: React.FC<LiveSessionLoaderProps> = ({
             </div>
 
             <div>
-              <label htmlFor="driver-a-input" className="block text-[10px] text-[#8494AB] uppercase mb-1">
-                DRIVER A # (PRIMARY)
-              </label>
-              <input
-                id="driver-a-input"
-                type="number"
-                value={driverA}
-                onChange={(e) => setDriverA(parseInt(e.target.value, 10) || 1)}
-                className="w-full rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8]"
-                placeholder="e.g. 1"
-                required
-              />
+              <div className="flex items-center justify-between mb-1">
+                <label htmlFor="driver-a-input" className="block text-[10px] text-[#8494AB] uppercase">
+                  DRIVER A # (PRIMARY)
+                </label>
+                {sessionDrivers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setManualDriverMode((prev) => !prev)}
+                    className="text-[10px] text-[#38BDF8] hover:underline"
+                  >
+                    {manualDriverMode ? 'Roster' : 'Manual #'}
+                  </button>
+                )}
+              </div>
+              {showDriverDropdowns ? (
+                <select
+                  id="driver-a-input"
+                  value={driverAInput}
+                  onChange={(e) => setDriverAInput(e.target.value)}
+                  className="w-full rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8]"
+                >
+                  {sessionDrivers.map((d) => (
+                    <option key={d.driver_number} value={String(d.driver_number)}>
+                      #{d.driver_number} {d.name_acronym || ''} — {d.full_name || d.broadcast_name || 'Driver'} ({d.team_name || 'F1'})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id="driver-a-input"
+                  type="number"
+                  min={1}
+                  value={driverAInput}
+                  onChange={(e) => setDriverAInput(e.target.value)}
+                  className="w-full rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8]"
+                  placeholder="e.g. 1"
+                  required
+                />
+              )}
             </div>
 
             <div>
               <label htmlFor="driver-b-input" className="block text-[10px] text-[#8494AB] uppercase mb-1">
                 DRIVER B # (COMPARISON)
               </label>
-              <input
-                id="driver-b-input"
-                type="number"
-                value={driverB}
-                onChange={(e) => setDriverB(parseInt(e.target.value, 10) || 4)}
-                className="w-full rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8]"
-                placeholder="e.g. 4"
-                required
-              />
+              {showDriverDropdowns ? (
+                <select
+                  id="driver-b-input"
+                  value={driverBInput}
+                  onChange={(e) => setDriverBInput(e.target.value)}
+                  className="w-full rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8]"
+                >
+                  {sessionDrivers.map((d) => (
+                    <option key={d.driver_number} value={String(d.driver_number)}>
+                      #{d.driver_number} {d.name_acronym || ''} — {d.full_name || d.broadcast_name || 'Driver'} ({d.team_name || 'F1'})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id="driver-b-input"
+                  type="number"
+                  min={1}
+                  value={driverBInput}
+                  onChange={(e) => setDriverBInput(e.target.value)}
+                  className="w-full rounded border border-white/10 bg-[#181D28] px-2.5 py-1.5 text-white outline-none focus:border-[#38BDF8]"
+                  placeholder="e.g. 4"
+                  required
+                />
+              )}
             </div>
           </div>
 

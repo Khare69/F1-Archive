@@ -238,21 +238,32 @@ export const RaceHistorian: React.FC = () => {
     }
   }, []);
 
-  // Hydrate initial query from URL (?q= / ?preset=) or default to Preset 0
+  // Hydrate query from URL (?q= / ?preset=), supporting subsequent SearchPalette -> Historian navigations
   const initialMountHandledRef = useRef(false);
+  const lastHandledUrlQueryRef = useRef<string | null>(null);
   useEffect(() => {
-    if (initialMountHandledRef.current) return;
-    initialMountHandledRef.current = true;
+    const urlQuery = searchParams.get('q')?.trim() || '';
+    const urlPreset = searchParams.get('preset')?.trim() || '';
 
-    const urlQuery = searchParams.get('q')?.trim();
-    const urlPreset = searchParams.get('preset')?.trim();
-    if (urlQuery) {
+    if (!initialMountHandledRef.current) {
+      initialMountHandledRef.current = true;
+      if (urlQuery) {
+        lastHandledUrlQueryRef.current = urlQuery;
+        setNaturalInput(urlQuery);
+        runNaturalQuery(urlQuery);
+      } else if (urlPreset && HISTORIAN_PRESETS.some((p) => p.id === urlPreset)) {
+        handleSelectPreset(urlPreset);
+      } else {
+        handleSelectPreset(HISTORIAN_PRESETS[0].id);
+      }
+      return;
+    }
+
+    if (urlQuery && urlQuery !== lastHandledUrlQueryRef.current) {
+      lastHandledUrlQueryRef.current = urlQuery;
+      manualViewOverrideRef.current = false;
       setNaturalInput(urlQuery);
       runNaturalQuery(urlQuery);
-    } else if (urlPreset && HISTORIAN_PRESETS.some((p) => p.id === urlPreset)) {
-      handleSelectPreset(urlPreset);
-    } else {
-      handleSelectPreset(HISTORIAN_PRESETS[0].id);
     }
   }, [searchParams, runNaturalQuery, handleSelectPreset]);
 

@@ -102,4 +102,16 @@ describe('Navigation Component (5-Hub Architecture)', () => {
     fireEvent.click(shortcutsBtn);
     expect(handleOpenShortcuts).toHaveBeenCalledTimes(1);
   });
+
+  it('omits depth switcher and static online pill from header', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Navigation />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId('mode-btn-beginner')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mode-btn-developer')).not.toBeInTheDocument();
+    expect(screen.queryByText(/RACE CONTROL \/\/ ONLINE/i)).not.toBeInTheDocument();
+  });
 });

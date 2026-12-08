@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Command } from 'cmdk';
-import { Search, Zap, User, Shield, Compass, Calendar, ArrowRight, CornerDownLeft } from 'lucide-react';
+import { Search, Zap, User, Shield, Compass, Calendar, ArrowRight, CornerDownLeft, RotateCcw, AlertTriangle } from 'lucide-react';
 import type FuseType from 'fuse.js';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../components/ui/dialog';
-import { loadSearchIndex, SearchEntity } from './searchIndex';
+import { loadSearchIndex, QUICK_ACTIONS, SearchEntity } from './searchIndex';
 import { useExperienceMode } from '../../contexts/ExperienceModeContext';
 
 export interface SearchPaletteProps {
@@ -21,25 +21,42 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({
   const [query, setQuery] = useState('');
   const [fuseInstance, setFuseInstance] = useState<FuseType<SearchEntity> | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
   const navigate = useNavigate();
   const { setMode } = useExperienceMode();
 
   // Lazy load index ONLY when palette opens
   useEffect(() => {
+    let cancelled = false;
     if (isOpen) {
       setQuery('');
       if (!fuseInstance) {
         setIsLoading(true);
+        setLoadError(null);
         loadSearchIndex()
           .then((fuse) => {
-            setFuseInstance(fuse);
+            if (!cancelled) {
+              setFuseInstance(fuse);
+              setLoadError(null);
+            }
+          })
+          .catch((err) => {
+            if (!cancelled) {
+              setLoadError(err instanceof Error ? err.message : 'Unable to load archive search index.');
+            }
           })
           .finally(() => {
-            setIsLoading(false);
+            if (!cancelled) {
+              setIsLoading(false);
+            }
           });
       }
     }
-  }, [isOpen, fuseInstance]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, fuseInstance, retryToken]);
 
   // Compute search results
   const searchResults = useMemo(() => {
@@ -84,8 +101,9 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({
   };
 
   const handleAskHistorian = () => {
+    const trimmed = query.trim();
     onClose();
-    navigate('/historian');
+    navigate(trimmed ? `/historian?q=${encodeURIComponent(trimmed)}` : '/historian');
   };
 
   return (
@@ -129,155 +147,73 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({
 
           {/* Results List */}
           <Command.List className="max-h-[380px] overflow-y-auto p-2 scrollbar-thin">
-            {/* Zero-query: Quick Actions */}
+            {loadError && (
+              <div
+                role="alert"
+                className="mb-2 flex items-center justify-between gap-3 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-mono text-amber-200"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span className="truncate">Search index unavailable: {loadError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRetryToken((t) => t + 1)}
+                  className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/20 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200 hover:bg-amber-500/30 shrink-0 transition-colors"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {/* Zero-query: Zero-latency Static Quick Actions */}
             {!query.trim() && (
               <Command.Group
                 heading="QUICK ACTIONS"
                 className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-mono [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-widest [&_[cmdk-group-heading]]:text-neutral-500"
               >
-                <Command.Item
-                  value="action-compare-ver-ham"
-                  onSelect={() =>
-                    handleSelect({
-                      id: 'action-compare-ver-ham',
-                      category: 'action',
-                      title: 'Compare Max Verstappen vs Lewis Hamilton',
-                      subtitle: 'Head-to-head career telemetry & era comparison',
-                      keywords: '',
-                      path: '/drivers/compare?d1=VER&d2=HAM',
-                    })
-                  }
-                  className="group flex cursor-pointer items-center justify-between rounded px-2.5 py-2 text-xs text-neutral-200 outline-none hover:bg-white/10 data-[selected=true]:bg-white/10 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Zap className="h-3.5 w-3.5 text-amber-400" />
-                    <div>
-                      <div className="font-semibold text-white">Compare Max Verstappen vs Lewis Hamilton</div>
-                      <div className="text-[11px] text-neutral-400">Head-to-head career telemetry & era comparison</div>
-                    </div>
-                  </div>
-                  <ArrowRight className="h-3 w-3 text-neutral-500 group-hover:text-white" />
-                </Command.Item>
+                {QUICK_ACTIONS.map((item) => {
+                  const Icon =
+                    item.id === 'action-circuit-spa'
+                      ? Compass
+                      : item.id === 'action-pitwall-strategy'
+                        ? Shield
+                        : item.id === 'action-keyboard-shortcuts'
+                          ? CornerDownLeft
+                          : Zap;
+                  const iconColor =
+                    item.id === 'action-circuit-spa'
+                      ? 'text-blue-400'
+                      : item.id === 'action-telemetry-replay'
+                        ? 'text-cyan-400'
+                        : item.id === 'action-pitwall-strategy'
+                          ? 'text-emerald-400'
+                          : item.id === 'action-sql-historian'
+                            ? 'text-crimson'
+                            : item.id === 'action-keyboard-shortcuts'
+                              ? 'text-neutral-400'
+                              : 'text-amber-400';
 
-                <Command.Item
-                  value="action-circuit-spa"
-                  onSelect={() =>
-                    handleSelect({
-                      id: 'action-circuit-spa',
-                      category: 'action',
-                      title: 'Open Spa-Francorchamps Circuit',
-                      subtitle: '3D circuit elevation & track geometry',
-                      keywords: '',
-                      path: '/circuits/spa-francorchamps',
-                    })
-                  }
-                  className="group flex cursor-pointer items-center justify-between rounded px-2.5 py-2 text-xs text-neutral-200 outline-none hover:bg-white/10 data-[selected=true]:bg-white/10 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Compass className="h-3.5 w-3.5 text-blue-400" />
-                    <div>
-                      <div className="font-semibold text-white">Open Spa-Francorchamps Circuit</div>
-                      <div className="text-[11px] text-neutral-400">3D circuit elevation & track geometry</div>
-                    </div>
-                  </div>
-                  <ArrowRight className="h-3 w-3 text-neutral-500 group-hover:text-white" />
-                </Command.Item>
-
-                <Command.Item
-                  value="action-telemetry-replay"
-                  onSelect={() =>
-                    handleSelect({
-                      id: 'action-telemetry-replay',
-                      category: 'action',
-                      title: 'Open Telemetry Ghost-Lap Replay',
-                      subtitle: 'Multi-channel speed, throttle, brake 3D telemetry',
-                      keywords: '',
-                      path: '/telemetry',
-                    })
-                  }
-                  className="group flex cursor-pointer items-center justify-between rounded px-2.5 py-2 text-xs text-neutral-200 outline-none hover:bg-white/10 data-[selected=true]:bg-white/10 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Zap className="h-3.5 w-3.5 text-cyan-400" />
-                    <div>
-                      <div className="font-semibold text-white">Open Telemetry Ghost-Lap Replay</div>
-                      <div className="text-[11px] text-neutral-400">Multi-channel speed, throttle, brake 3D telemetry</div>
-                    </div>
-                  </div>
-                  <ArrowRight className="h-3 w-3 text-neutral-500 group-hover:text-white" />
-                </Command.Item>
-
-                <Command.Item
-                  value="action-pitwall-strategy"
-                  onSelect={() =>
-                    handleSelect({
-                      id: 'action-pitwall-strategy',
-                      category: 'action',
-                      title: 'Open Pit-Wall Strategy Simulator',
-                      subtitle: 'Monte Carlo undercut & tyre degradation model',
-                      keywords: '',
-                      path: '/pitwall',
-                    })
-                  }
-                  className="group flex cursor-pointer items-center justify-between rounded px-2.5 py-2 text-xs text-neutral-200 outline-none hover:bg-white/10 data-[selected=true]:bg-white/10 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Shield className="h-3.5 w-3.5 text-emerald-400" />
-                    <div>
-                      <div className="font-semibold text-white">Open Pit-Wall Strategy Simulator</div>
-                      <div className="text-[11px] text-neutral-400">Monte Carlo undercut & tyre degradation model</div>
-                    </div>
-                  </div>
-                  <ArrowRight className="h-3 w-3 text-neutral-500 group-hover:text-white" />
-                </Command.Item>
-
-                <Command.Item
-                  value="action-sql-historian"
-                  onSelect={() =>
-                    handleSelect({
-                      id: 'action-sql-historian',
-                      category: 'action',
-                      title: 'Open SQL Historian',
-                      subtitle: 'Query F1DB with natural language text-to-SQL or CodeMirror',
-                      keywords: '',
-                      path: '/historian',
-                    })
-                  }
-                  className="group flex cursor-pointer items-center justify-between rounded px-2.5 py-2 text-xs text-neutral-200 outline-none hover:bg-white/10 data-[selected=true]:bg-white/10 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Zap className="h-3.5 w-3.5 text-crimson" />
-                    <div>
-                      <div className="font-semibold text-white">Open SQL Historian</div>
-                      <div className="text-[11px] text-neutral-400">Query F1DB with natural language text-to-SQL or CodeMirror</div>
-                    </div>
-                  </div>
-                  <ArrowRight className="h-3 w-3 text-neutral-500 group-hover:text-white" />
-                </Command.Item>
-
-                <Command.Item
-                  value="action-keyboard-shortcuts"
-                  onSelect={() =>
-                    handleSelect({
-                      id: 'action-keyboard-shortcuts',
-                      category: 'action',
-                      title: 'View Keyboard Shortcuts',
-                      subtitle: 'Command palette, navigation hotkeys, and shortcuts',
-                      keywords: '',
-                      action: 'open-shortcuts',
-                    })
-                  }
-                  className="group flex cursor-pointer items-center justify-between rounded px-2.5 py-2 text-xs text-neutral-200 outline-none hover:bg-white/10 data-[selected=true]:bg-white/10 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <CornerDownLeft className="h-3.5 w-3.5 text-neutral-400" />
-                    <div>
-                      <div className="font-semibold text-white">View Keyboard Shortcuts</div>
-                      <div className="text-[11px] text-neutral-400">Command palette, navigation hotkeys, and shortcuts (?)</div>
-                    </div>
-                  </div>
-                  <ArrowRight className="h-3 w-3 text-neutral-500 group-hover:text-white" />
-                </Command.Item>
+                  return (
+                    <Command.Item
+                      key={item.id}
+                      value={item.id}
+                      data-testid={item.id}
+                      onSelect={() => handleSelect(item)}
+                      className="group flex cursor-pointer items-center justify-between rounded px-2.5 py-2 text-xs text-neutral-200 outline-none hover:bg-white/10 data-[selected=true]:bg-white/10 transition-colors"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Icon className={`h-3.5 w-3.5 shrink-0 ${iconColor}`} />
+                        <div>
+                          <div className="font-semibold text-white">{item.title}</div>
+                          <div className="text-[11px] text-neutral-400">{item.subtitle}</div>
+                        </div>
+                      </div>
+                      <ArrowRight className="h-3 w-3 text-neutral-500 group-hover:text-white shrink-0" />
+                    </Command.Item>
+                  );
+                })}
               </Command.Group>
             )}
 

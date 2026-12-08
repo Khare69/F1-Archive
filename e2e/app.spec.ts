@@ -666,7 +666,7 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('Audience Depth: persists Learn, Pro, Dev preference and renders contextual glossary tooltips', async ({ page }) => {
+  test('Audience Depth: persists Learn (via Ctrl+K) and Dev (via Footer toggle) preference and renders contextual glossary tooltips', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -677,10 +677,12 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     const initialMode = await page.evaluate(() => localStorage.getItem('f1_archive_experience_mode') || 'enthusiast');
     expect(initialMode).toBe('enthusiast');
 
-    // Switch to Learn (beginner) mode via direct button
-    const learnBtn = page.getByTestId('mode-btn-beginner');
-    await expect(learnBtn).toBeVisible();
-    await learnBtn.click();
+    // Switch to Learn (beginner) mode via Ctrl+K Search Palette quick action
+    await page.keyboard.press('Control+k');
+    await expect(page.getByTestId('search-palette-dialog')).toBeVisible();
+    const learnAction = page.getByTestId('action-mode-beginner');
+    await expect(learnAction).toBeVisible();
+    await learnAction.click();
 
     // Assert persistence
     const savedLearnMode = await page.evaluate(() => localStorage.getItem('f1_archive_experience_mode'));
@@ -689,8 +691,10 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     // Verify insight banner is rendered in Learn mode
     await expect(page.getByText(/WHY THIS MATTERS/i)).toBeVisible();
 
-    // Switch to Dev mode
-    const devBtn = page.getByTestId('mode-btn-developer');
+    // Switch to Dev mode via Footer toggle
+    const devBtn = page.getByTestId('footer-dev-mode-btn');
+    await devBtn.scrollIntoViewIfNeeded();
+    await expect(devBtn).toBeVisible();
     await devBtn.click();
 
     const savedDevMode = await page.evaluate(() => localStorage.getItem('f1_archive_experience_mode'));

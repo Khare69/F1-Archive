@@ -97,7 +97,7 @@ export const LiveStandings: React.FC = () => {
     <div className="live-standings-page standings-container w-full max-w-[1920px] mx-auto py-2">
       <div className="space-y-6">
         {/* Top Header Panel */}
-        <div className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-6">
+        <div className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
             <LiveStatusBadge
               source={activeSource}
@@ -113,7 +113,7 @@ export const LiveStandings: React.FC = () => {
                 }}
                 label="Inspect Standings SQL"
               />
-              <span className="font-telemetry text-xs text-slate-400 border border-slate-700/60 px-2.5 py-0.5 rounded">
+              <span className="font-telemetry text-xs text-slate-400 border border-white/10 px-2.5 py-0.5 rounded">
                 {seasonLabel} FIA WORLD CHAMPIONSHIP
               </span>
             </div>
@@ -129,13 +129,13 @@ export const LiveStandings: React.FC = () => {
           </p>
 
           {/* Navigation Mode Tabs */}
-          <div className="flex items-center gap-2 mt-5 border-t border-slate-800/80 pt-4 flex-wrap">
+          <div className="flex items-center gap-2 mt-5 border-t border-white/10 pt-4 flex-wrap">
             <button
               type="button"
               className={`px-4 py-2 rounded text-xs font-telemetry font-bold tracking-wider uppercase transition-colors ${
                 activeTab === 'wdc'
                   ? 'active bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-white bg-slate-900/60 border border-slate-800'
+                  : 'text-slate-400 hover:text-white bg-[#0B0E14]/80 border border-white/10'
               }`}
               onClick={() => setActiveTab('wdc')}
             >
@@ -146,7 +146,7 @@ export const LiveStandings: React.FC = () => {
               className={`px-4 py-2 rounded text-xs font-telemetry font-bold tracking-wider uppercase transition-colors ${
                 activeTab === 'wcc'
                   ? 'active bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-white bg-slate-900/60 border border-slate-800'
+                  : 'text-slate-400 hover:text-white bg-[#0B0E14]/80 border border-white/10'
               }`}
               onClick={() => setActiveTab('wcc')}
             >
@@ -157,7 +157,7 @@ export const LiveStandings: React.FC = () => {
               className={`px-4 py-2 rounded text-xs font-telemetry font-bold tracking-wider uppercase transition-colors ${
                 activeTab === 'schedule'
                   ? 'active bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-white bg-slate-900/60 border border-slate-800'
+                  : 'text-slate-400 hover:text-white bg-[#0B0E14]/80 border border-white/10'
               }`}
               onClick={() => setActiveTab('schedule')}
             >
@@ -216,7 +216,7 @@ export const LiveStandings: React.FC = () => {
 
         {/* Next Grand Prix Countdown or Season Complete Banner */}
         {nextRace ? (
-          <div className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <div className="flex items-center gap-2 text-cyan-400 font-telemetry text-xs mb-1">
                 <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
@@ -227,13 +227,13 @@ export const LiveStandings: React.FC = () => {
                 📍 {nextRace.circuitName} ({nextRace.locality}, {nextRace.country})
               </span>
             </div>
-            <div className="bg-slate-950/60 border border-slate-800 px-4 py-2 rounded text-right">
+            <div className="bg-[#0B0E14]/80 border border-white/10 px-4 py-2 rounded text-right">
               <span className="font-telemetry text-[10px] text-slate-500 block uppercase">OFFICIAL RACE DATE</span>
               <span className="font-telemetry font-bold text-sm text-slate-200">{nextRace.date}</span>
             </div>
           </div>
         ) : lastScheduledRace && (
-          <div className="bg-[#0f172a]/80 backdrop-blur-md border border-emerald-500/30 rounded-lg p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="bg-[#11151E]/90 backdrop-blur-md border border-emerald-500/30 rounded-lg p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <div className="flex items-center gap-2 text-emerald-400 font-telemetry text-xs mb-1">
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
@@ -247,7 +247,7 @@ export const LiveStandings: React.FC = () => {
                 {lastScheduledRace.locality ? ` (${lastScheduledRace.locality}, ${lastScheduledRace.country})` : ''}
               </span>
             </div>
-            <div className="bg-slate-950/60 border border-slate-800 px-4 py-2 rounded text-right">
+            <div className="bg-[#0B0E14]/80 border border-white/10 px-4 py-2 rounded text-right">
               <span className="font-telemetry text-[10px] text-slate-500 block uppercase">SEASON FINALE</span>
               <span className="font-telemetry font-bold text-sm text-slate-200">{lastScheduledRace.date}</span>
             </div>
@@ -256,7 +256,7 @@ export const LiveStandings: React.FC = () => {
 
         {/* Loading Spinner */}
         {isLoading ? (
-          <div className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-12 text-center space-y-3">
+          <div className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-12 text-center space-y-3">
             <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin mx-auto" />
             <span className="font-telemetry text-xs text-slate-400 tracking-wider block">
               SYNCHRONIZING TELEMETRY STANDINGS...
@@ -288,9 +288,9 @@ export const LiveStandings: React.FC = () => {
                 {schedule.map((race) => (
                   <div
                     key={race.round}
-                    className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-2"
+                    className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-4 space-y-2"
                   >
-                    <div className="flex justify-between items-center text-xs font-telemetry text-slate-400 border-b border-slate-800/60 pb-2">
+                    <div className="flex justify-between items-center text-xs font-telemetry text-slate-400 border-b border-white/10 pb-2">
                       <span className="font-bold text-cyan-400">ROUND #{race.round}</span>
                       <span>{race.date}</span>
                     </div>

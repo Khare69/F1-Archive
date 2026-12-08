@@ -99,4 +99,15 @@ describe('DriverComparison Component', () => {
       expect(optionTexts.some((t) => /Max Verstappen/i.test(t))).toBe(true);
     });
   });
+
+  it('supports legacy ?a= and ?b= query params without shadowing by defaults', async () => {
+    renderWithRouter(<DriverComparison />, ['/drivers/compare?a=SEN&b=PRO']);
+
+    await waitFor(() => {
+      const driverASelect = screen.getByLabelText(/PRIMARY PILOT/i) as HTMLSelectElement;
+      const driverBSelect = screen.getByLabelText(/OPPONENT PILOT/i) as HTMLSelectElement;
+      expect(driverASelect.value).toBe('SEN');
+      expect(driverBSelect.value).toBe('PRO');
+    });
+  });
 });

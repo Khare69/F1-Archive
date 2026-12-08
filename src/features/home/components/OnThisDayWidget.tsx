@@ -33,13 +33,39 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
-function getDayOfYear(month: number, day: number): number {
-  const daysInMonths = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function getDayOfYear(month: number, day: number, leapYear: boolean): number | null {
+  if (!Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12) {
+    return null;
+  }
+  const febDays = leapYear ? 29 : 28;
+  const daysInMonths = [31, febDays, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const maxDay = month === 2 ? 29 : daysInMonths[month - 1];
+  if (day < 1 || day > maxDay) {
+    return null;
+  }
+  const clampedDay = Math.min(day, daysInMonths[month - 1]);
   let total = 0;
   for (let m = 0; m < month - 1; m++) {
     total += daysInMonths[m];
   }
-  return total + day;
+  return total + clampedDay;
+}
+
+function parseMonthDay(isoDate?: string | null): { year: number; month: number; day: number } | null {
+  if (!isoDate) return null;
+  const parts = isoDate.split('-');
+  if (parts.length < 3) return null;
+  const year = parseInt(parts[0], 10);
+  const month = parseInt(parts[1], 10);
+  const day = parseInt(parts[2], 10);
+  if (isNaN(year) || isNaN(month) || isNaN(day) || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  return { year, month, day };
 }
 
 export const OnThisDayWidget: React.FC = () => {
@@ -85,8 +111,10 @@ export const OnThisDayWidget: React.FC = () => {
   const currentMonth = today.getMonth() + 1;
   const currentDay = today.getDate();
   const currentYear = today.getFullYear();
+  const leapYear = isLeapYear(currentYear);
+  const daysInYear = leapYear ? 366 : 365;
   const todayMMDD = `-${String(currentMonth).padStart(2, '0')}-${String(currentDay).padStart(2, '0')}`;
-  const todayDoy = getDayOfYear(currentMonth, currentDay);
+  const todayDoy = getDayOfYear(currentMonth, currentDay, leapYear) ?? 1;
 
   const exactRaces = data.races.filter((r) => r.date && r.date.endsWith(todayMMDD));
   const exactBirthdays = data.birthdays.filter((b) => b.birthDate && b.birthDate.endsWith(todayMMDD));
@@ -104,51 +132,36 @@ export const OnThisDayWidget: React.FC = () => {
     matchingBirthdays = exactBirthdays;
   } else {
     isFallback = true;
-    let closestDiff = 999;
-    let closestRace: HistoricalRace | null = null;
-    let closestBirthday: HistoricalBirthday | null = null;
+    let minDiff = Infinity;
+    let bestMonth: number | null = null;
+    let bestDay: number | null = null;
+
+    const considerDate = (isoDate?: string | null) => {
+      const parsed = parseMonthDay(isoDate);
+      if (!parsed) return;
+      const doy = getDayOfYear(parsed.month, parsed.day, leapYear);
+      if (doy === null) return;
+      const linear = Math.abs(doy - todayDoy);
+      const diff = Math.min(linear, daysInYear - linear);
+      if (diff < minDiff) {
+        minDiff = diff;
+        bestMonth = parsed.month;
+        bestDay = parsed.day;
+      }
+    };
 
     for (const r of data.races) {
-      if (!r.date) continue;
-      const parts = r.date.split('-');
-      if (parts.length < 3) continue;
-      const m = parseInt(parts[1], 10);
-      const d = parseInt(parts[2], 10);
-      const doy = getDayOfYear(m, d);
-      const diff = Math.min(Math.abs(doy - todayDoy), 366 - Math.abs(doy - todayDoy));
-      if (diff < closestDiff) {
-        closestDiff = diff;
-        closestRace = r;
-      }
+      considerDate(r.date);
     }
-
     for (const b of data.birthdays) {
-      if (!b.birthDate) continue;
-      const parts = b.birthDate.split('-');
-      if (parts.length < 3) continue;
-      const m = parseInt(parts[1], 10);
-      const d = parseInt(parts[2], 10);
-      const doy = getDayOfYear(m, d);
-      const diff = Math.min(Math.abs(doy - todayDoy), 366 - Math.abs(doy - todayDoy));
-      if (diff < closestDiff) {
-        closestDiff = diff;
-        closestRace = null;
-        closestBirthday = b;
-      }
+      considerDate(b.birthDate);
     }
 
-    if (closestRace) {
-      matchingRaces = [closestRace];
-      const parts = closestRace.date.split('-');
-      const m = parseInt(parts[1], 10);
-      const d = parseInt(parts[2], 10);
-      displayTitle = `HISTORICAL MILESTONE // ${MONTH_NAMES[m - 1].toUpperCase()} ${d}`;
-    } else if (closestBirthday) {
-      matchingBirthdays = [closestBirthday];
-      const parts = closestBirthday.birthDate.split('-');
-      const m = parseInt(parts[1], 10);
-      const d = parseInt(parts[2], 10);
-      displayTitle = `HISTORICAL MILESTONE // ${MONTH_NAMES[m - 1].toUpperCase()} ${d}`;
+    if (bestMonth !== null && bestDay !== null) {
+      const bestMMDD = `-${String(bestMonth).padStart(2, '0')}-${String(bestDay).padStart(2, '0')}`;
+      matchingRaces = data.races.filter((r) => r.date && r.date.endsWith(bestMMDD));
+      matchingBirthdays = data.birthdays.filter((b) => b.birthDate && b.birthDate.endsWith(bestMMDD));
+      displayTitle = `HISTORICAL MILESTONE // ${MONTH_NAMES[bestMonth - 1].toUpperCase()} ${bestDay}`;
     }
   }
 
@@ -196,7 +209,7 @@ export const OnThisDayWidget: React.FC = () => {
               </div>
             </div>
             <Link
-              to="/seasons"
+              to={`/seasons/${race.year}`}
               className="inline-flex items-center gap-1 text-[11px] font-mono text-crimson hover:text-white uppercase tracking-wider transition-colors pt-1 border-t border-white/5"
             >
               <span>{race.year} Season Archive</span>
@@ -206,8 +219,18 @@ export const OnThisDayWidget: React.FC = () => {
         ))}
 
         {matchingBirthdays.slice(0, 2).map((driver) => {
-          const birthYear = parseInt(driver.birthDate.slice(0, 4), 10);
-          const age = isNaN(birthYear) ? null : currentYear - birthYear;
+          const parsedBirth = parseMonthDay(driver.birthDate);
+          let age: number | null = null;
+          if (parsedBirth) {
+            let years = currentYear - parsedBirth.year;
+            if (
+              currentMonth < parsedBirth.month ||
+              (currentMonth === parsedBirth.month && currentDay < parsedBirth.day)
+            ) {
+              years -= 1;
+            }
+            age = Math.max(0, years);
+          }
 
           return (
             <div
@@ -234,7 +257,7 @@ export const OnThisDayWidget: React.FC = () => {
                     <span className="text-neutral-400"> • {driver.wins} wins</span>
                   )}
                   <div className="text-[10px] text-neutral-400 mt-0.5">
-                    Born {driver.birthDate} {age ? `(${age} years ago)` : ''}
+                    Born {driver.birthDate} {age !== null ? `(${age} ${age === 1 ? 'year' : 'years'} ago)` : ''}
                   </div>
                 </div>
               </div>

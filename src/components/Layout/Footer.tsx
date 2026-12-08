@@ -1,13 +1,41 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useExperienceMode } from '../../contexts/ExperienceModeContext';
 
 export const Footer: React.FC = () => {
+  const { isDeveloper, setMode } = useExperienceMode();
+
   return (
     <footer className="f1-footer">
       <div className="footer-content w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
-        <div className="footer-brand">
-          <span className="headline">F1 // ARCHIVE</span>
-          <span className="telemetry">V1.0 // TELEMETRY ENGINE</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div className="footer-brand">
+            <span className="headline">F1 // ARCHIVE</span>
+            <span className="telemetry">V1.0 // TELEMETRY ENGINE</span>
+          </div>
+
+          <button
+            type="button"
+            data-testid="footer-dev-mode-btn"
+            aria-pressed={isDeveloper}
+            onClick={() => setMode(isDeveloper ? 'enthusiast' : 'developer')}
+            title="Toggle Developer Mode (SQL Inspector & Architecture controls) — Shortcut: Shift+D"
+            className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-[3px] font-mono text-[10px] uppercase tracking-wider border transition-colors ${
+              isDeveloper
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-bold'
+                : 'bg-[#11151E] border-white/10 text-neutral-400 hover:text-white hover:border-white/20'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isDeveloper ? 'bg-emerald-400' : 'bg-neutral-500'
+              }`}
+            />
+            <span>DEV MODE: {isDeveloper ? 'ON' : 'OFF'}</span>
+            <kbd className="px-1 py-0.5 text-[9px] bg-white/5 border border-white/10 rounded text-neutral-400">
+              Shift+D
+            </kbd>
+          </button>
         </div>
 
         <p className="footer-disclaimer telemetry">
