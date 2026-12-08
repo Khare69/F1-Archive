@@ -37,9 +37,34 @@ export const LiveStandings: React.FC = () => {
     [scheduleQuery.data?.data.races]
   );
 
-  const seasonLabel = driversQuery.data?.data.season || '2026';
-  const activeSource = driversQuery.data?.source || 'fallback';
-  const activeUpdatedAt = driversQuery.data?.updatedAt || Date.now();
+  const seasonLabel =
+    driversQuery.data?.data.season ||
+    constructorsQuery.data?.data.season ||
+    scheduleQuery.data?.data.season ||
+    String(new Date().getUTCFullYear());
+
+  const sources = [
+    driversQuery.data?.source,
+    constructorsQuery.data?.source,
+    scheduleQuery.data?.source,
+  ].filter((s): s is 'live' | 'cached' | 'fallback' | 'offline' => Boolean(s));
+
+  const activeSource: 'live' | 'cached' | 'fallback' | 'offline' =
+    sources.includes('offline')
+      ? 'offline'
+      : sources.includes('fallback')
+      ? 'fallback'
+      : sources.includes('cached')
+      ? 'cached'
+      : sources.includes('live')
+      ? 'live'
+      : 'fallback';
+
+  const activeUpdatedAt = Math.max(
+    driversQuery.data?.updatedAt || 0,
+    constructorsQuery.data?.updatedAt || 0,
+    scheduleQuery.data?.updatedAt || 0
+  ) || Date.now();
 
   const maxDriverPoints = useMemo(() => {
     if (driverStandings.length === 0) return 1;
@@ -51,12 +76,21 @@ export const LiveStandings: React.FC = () => {
     return Math.max(...constructorStandings.map((c) => c.points), 1);
   }, [constructorStandings]);
 
-  // Find next upcoming race
+  // Keep Race Sunday active until local end-of-day; return null when season has concluded
   const nextRace = useMemo(() => {
     if (schedule.length === 0) return null;
     const now = new Date();
-    const upcoming = schedule.find((r) => new Date(r.date) >= now);
-    return upcoming || schedule[0];
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const sorted = [...schedule].sort((a, b) => a.round - b.round);
+    const upcoming = sorted.find((r) => (r.date || '') >= todayIso);
+    return upcoming || null;
+  }, [schedule]);
+
+  const lastScheduledRace = useMemo(() => {
+    if (schedule.length === 0) return null;
+    return [...schedule].sort((a, b) => b.round - a.round)[0] || null;
   }, [schedule]);
 
   return (
@@ -69,6 +103,7 @@ export const LiveStandings: React.FC = () => {
               source={activeSource}
               updatedAt={activeUpdatedAt}
               isFetching={isFetching}
+              seasonLabel={seasonLabel}
             />
             <div className="flex items-center gap-2">
               <InspectQueryButton
@@ -138,16 +173,26 @@ export const LiveStandings: React.FC = () => {
           ruleTag="POINTS & TITLES"
         />
 
-        {/* Amber Fallback Banner when upstream live API is unavailable */}
-        {activeSource === 'fallback' && (
+        {/* Amber Fallback / Offline Banner when upstream live API is unavailable */}
+        {(activeSource === 'fallback' || activeSource === 'offline') && (
           <div
             role="alert"
-            className="standings-fallback-alert bg-amber-500/10 border border-amber-500/30 rounded p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 font-telemetry text-xs"
+            className={`standings-fallback-alert rounded p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 font-telemetry text-xs border ${
+              activeSource === 'offline'
+                ? 'bg-red-500/10 border-red-500/30'
+                : 'bg-amber-500/10 border-amber-500/30'
+            }`}
           >
-            <div className="flex items-center gap-2 text-amber-400">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse flex-shrink-0" />
+            <div className={`flex items-center gap-2 ${activeSource === 'offline' ? 'text-red-300' : 'text-amber-400'}`}>
+              <span
+                className={`w-2 h-2 rounded-full animate-pulse flex-shrink-0 ${
+                  activeSource === 'offline' ? 'bg-red-400' : 'bg-amber-400'
+                }`}
+              />
               <span>
-                [ ARCHIVE RECOVERY MODE ] Live feed temporarily unavailable. Displaying verified F1DB archive records.
+                {activeSource === 'offline'
+                  ? '[ OFFLINE // NO ARCHIVE SNAPSHOT ] Live feed and fallback archive data are currently unavailable.'
+                  : `[ ARCHIVE RECOVERY MODE ] Live feed temporarily unavailable. Displaying verified F1DB archive records (${seasonLabel}).`}
               </span>
             </div>
             <button
@@ -158,15 +203,19 @@ export const LiveStandings: React.FC = () => {
                 scheduleQuery.refetch();
               }}
               disabled={isFetching}
-              className="px-3 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 rounded font-semibold uppercase tracking-wider transition-colors disabled:opacity-50"
+              className={`px-3 py-1 rounded font-semibold uppercase tracking-wider transition-colors disabled:opacity-50 border ${
+                activeSource === 'offline'
+                  ? 'bg-red-500/20 hover:bg-red-500/30 border-red-500/40 text-red-200'
+                  : 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-500/40 text-amber-300'
+              }`}
             >
               {isFetching ? 'RECONNECTING...' : 'RETRY FEED'}
             </button>
           </div>
         )}
 
-        {/* Next Grand Prix Countdown Banner */}
-        {nextRace && (
+        {/* Next Grand Prix Countdown or Season Complete Banner */}
+        {nextRace ? (
           <div className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <div className="flex items-center gap-2 text-cyan-400 font-telemetry text-xs mb-1">
@@ -181,6 +230,26 @@ export const LiveStandings: React.FC = () => {
             <div className="bg-slate-950/60 border border-slate-800 px-4 py-2 rounded text-right">
               <span className="font-telemetry text-[10px] text-slate-500 block uppercase">OFFICIAL RACE DATE</span>
               <span className="font-telemetry font-bold text-sm text-slate-200">{nextRace.date}</span>
+            </div>
+          </div>
+        ) : lastScheduledRace && (
+          <div className="bg-[#0f172a]/80 backdrop-blur-md border border-emerald-500/30 rounded-lg p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+              <div className="flex items-center gap-2 text-emerald-400 font-telemetry text-xs mb-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span>SEASON COMPLETE // FINAL ROUND #{lastScheduledRace.round}</span>
+              </div>
+              <h2 className="text-xl font-black text-slate-100 tracking-tight">
+                {seasonLabel} Championship Concluded — {lastScheduledRace.raceName}
+              </h2>
+              <span className="font-telemetry text-xs text-slate-400">
+                📍 {lastScheduledRace.circuitName}
+                {lastScheduledRace.locality ? ` (${lastScheduledRace.locality}, ${lastScheduledRace.country})` : ''}
+              </span>
+            </div>
+            <div className="bg-slate-950/60 border border-slate-800 px-4 py-2 rounded text-right">
+              <span className="font-telemetry text-[10px] text-slate-500 block uppercase">SEASON FINALE</span>
+              <span className="font-telemetry font-bold text-sm text-slate-200">{lastScheduledRace.date}</span>
             </div>
           </div>
         )}

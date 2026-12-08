@@ -62,6 +62,7 @@ describe('Home Component (I-02 Minimalist Dark Bento Dashboard)', () => {
     renderHome();
 
     expect(screen.getByText('1988 McLaren MP4/4')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /1988 McLaren MP4\/4/i })).toHaveAttribute('href', '/seasons/1988');
     expect(screen.getByText('Verstappen vs. Hamilton')).toBeInTheDocument();
     expect(screen.getByText('2026 Active Aerodynamics')).toBeInTheDocument();
   });

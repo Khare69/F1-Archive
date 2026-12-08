@@ -3,6 +3,8 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { http, HttpResponse } from 'msw';
+import { server } from '../../../test/mocks/server';
 import { LiveStandings } from '../LiveStandings';
 
 const createTestQueryClient = () =>
@@ -58,5 +60,42 @@ describe('LiveStandings Component', () => {
         expect(screen.getByRole('button', { name: /RETRY FEED/i })).toBeInTheDocument();
       }
     });
+  });
+
+  it('shows fallback alert when constructor query fails even if driver query is live, and shows SEASON COMPLETE when all races are past', async () => {
+    server.use(
+      http.get('https://api.jolpi.ca/ergast/f1/:year/constructorStandings.json', () => {
+        return new HttpResponse(null, { status: 500 });
+      }),
+      http.get('https://api.jolpi.ca/ergast/f1/:year.json', () => {
+        return HttpResponse.json({
+          MRData: {
+            total: '1',
+            RaceTable: {
+              season: '2026',
+              Races: [
+                {
+                  season: '2026',
+                  round: '24',
+                  raceName: 'Abu Dhabi Grand Prix',
+                  Circuit: {
+                    circuitId: 'yas_marina',
+                    circuitName: 'Yas Marina Circuit',
+                    Location: { locality: 'Abu Dhabi', country: 'UAE' }
+                  },
+                  date: '2026-12-06'
+                }
+              ]
+            }
+          }
+        });
+      })
+    );
+
+    renderWithRouter(<LiveStandings />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/ARCHIVE RECOVERY MODE/i);
+    expect(await screen.findByText(/SEASON COMPLETE \/\/ FINAL ROUND #24/i)).toBeInTheDocument();
   });
 });

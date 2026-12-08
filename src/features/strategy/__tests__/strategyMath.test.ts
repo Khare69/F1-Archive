@@ -4,6 +4,7 @@ import {
   sanitizeStrategyParams,
   computeStintLapTime,
   runMonteCarloStrategies,
+  sampleSafetyCarLap,
   DEFAULT_STRATEGY_PARAMS,
 } from '../strategyMath';
 
@@ -258,6 +259,108 @@ describe('strategyMath pure deterministic engine', () => {
       expect(sim.customStrategy).toBeDefined();
       expect(sim.customStrategy!.lapByLapPaceSec.length).toBe(52);
       expect(Number.isFinite(sim.customStrategy!.deltaVsOptimalSec)).toBe(true);
+      expect(sim.customStrategy!.wins).toBeGreaterThanOrEqual(0);
+      expect(sim.customStrategy!.winRatePct).toBeGreaterThanOrEqual(0);
+    });
+
+    it('draws Safety Car uniformly across racing laps rather than pinning 100% to Lap 1', () => {
+      const prng = createMulberry32(99);
+      const sampledLaps = Array.from({ length: 400 }, () => sampleSafetyCarLap(52, 100, prng));
+
+      expect(sampledLaps.every((l) => l >= 2 && l <= 52)).toBe(true);
+      const uniqueLaps = new Set(sampledLaps);
+      expect(uniqueLaps.size).toBeGreaterThan(35);
+
+      const zeroPrng = createMulberry32(99);
+      const zeroSc = Array.from({ length: 100 }, () => sampleSafetyCarLap(52, 0, zeroPrng));
+      expect(zeroSc.every((l) => l === -1)).toBe(true);
+    });
+
+    it('builds mixed-weather INTER archetypes with zero 0-lap stints across edge bounds', () => {
+      const edgeCases = [
+        { rainStartLap: 1, rainEndLap: 24 },
+        { rainStartLap: 30, rainEndLap: 52 },
+        { rainStartLap: 1, rainEndLap: 52 },
+        { rainStartLap: 20, rainEndLap: 20 },
+      ];
+
+      for (const bounds of edgeCases) {
+        const sim = runMonteCarloStrategies({
+          weather: 'mixed',
+          totalLaps: 52,
+          iterations: 100,
+          seed: 42,
+          ...bounds,
+        });
+
+        expect(sim.strategies.some((s) => s.compoundSequence.includes('INTER'))).toBe(true);
+        for (const strat of sim.strategies) {
+          expect(strat.lapByLapPaceSec.length).toBe(52);
+          expect(strat.stintsSummary).not.toContain('(0L)');
+          expect(strat.winRatePct).toBeGreaterThanOrEqual(0);
+        }
+        expect(Math.round(sim.strategies.reduce((a, s) => a + s.winRatePct, 0))).toBe(100);
+      }
+    });
+
+    it('computes customStrategy head-to-head wins while baseline archetypes remain summed to 100%', () => {
+      // High pit-loss 1-stop track where custom [S -> M] outpaces baseline [M -> H] and 2-stop
+      const sim = runMonteCarloStrategies(
+        {
+          seed: 42,
+          iterations: 400,
+          weather: 'dry',
+          pitLossSec: 32,
+          softDegPerLapSec: 0.04,
+          mediumDegPerLapSec: 0.03,
+        },
+        [
+          { compound: 'SOFT', laps: 22 },
+          { compound: 'MEDIUM', laps: 30 },
+        ]
+      );
+
+      expect(sim.customStrategy).toBeDefined();
+      expect(sim.customStrategy!.wins).toBeGreaterThan(0);
+      expect(sim.customStrategy!.winRatePct).toBeGreaterThan(0);
+      expect(Math.round(sim.strategies.reduce((a, s) => a + s.winRatePct, 0))).toBe(100);
+    });
+
+    it('waives the +1.6s rejoining traffic penalty during Safety Car pit windows', () => {
+      const greenClean = runMonteCarloStrategies({
+        totalLaps: 10,
+        safetyCarProbPct: 0,
+        trafficPenalty: false,
+        seed: 12,
+        iterations: 200,
+      });
+      const greenDirty = runMonteCarloStrategies({
+        totalLaps: 10,
+        safetyCarProbPct: 0,
+        trafficPenalty: true,
+        seed: 12,
+        iterations: 200,
+      });
+      const greenOneStopDelta =
+        greenDirty.strategies[0].p50Sec - greenClean.strategies[0].p50Sec;
+      expect(greenOneStopDelta).toBeCloseTo(1.6, 1);
+
+      const scClean = runMonteCarloStrategies({
+        totalLaps: 10,
+        safetyCarProbPct: 100,
+        trafficPenalty: false,
+        seed: 12,
+        iterations: 300,
+      });
+      const scDirty = runMonteCarloStrategies({
+        totalLaps: 10,
+        safetyCarProbPct: 100,
+        trafficPenalty: true,
+        seed: 12,
+        iterations: 300,
+      });
+      const scOneStopDelta = scDirty.strategies[0].p50Sec - scClean.strategies[0].p50Sec;
+      expect(scOneStopDelta).toBeLessThan(1.6);
     });
   });
 });

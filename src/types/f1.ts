@@ -258,7 +258,7 @@ export interface UserPreferences {
 
 export interface QueryMetadata<T> {
   data: T;
-  source: 'live' | 'cached' | 'fallback';
+  source: 'live' | 'cached' | 'fallback' | 'offline';
   updatedAt: number;
   error?: string;
 }

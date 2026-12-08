@@ -316,7 +316,30 @@ export function normalizeStintsToTotalLaps(
   return normalized;
 }
 
-function buildArchetypes(totalLaps: number, weather: WeatherProfile): StrategyBlueprint[] {
+/**
+ * Draws a Safety Car event once per Monte Carlo iteration and selects a uniform
+ * racing lap when active (returns -1 when no Safety Car occurs).
+ */
+export function sampleSafetyCarLap(
+  totalLaps: number,
+  safetyCarProbPct: number,
+  prng: () => number
+): number {
+  if (safetyCarProbPct <= 0 || totalLaps <= 0) return -1;
+  const hasSC = prng() < safetyCarProbPct / 100;
+  if (!hasSC) return -1;
+  if (totalLaps <= 2) {
+    return Math.floor(prng() * totalLaps) + 1;
+  }
+  return 2 + Math.floor(prng() * (totalLaps - 1));
+}
+
+function buildArchetypes(
+  totalLaps: number,
+  weather: WeatherProfile,
+  rainStartLap = 18,
+  rainEndLap = 36
+): StrategyBlueprint[] {
   const pit1 = Math.max(5, Math.round(totalLaps * 0.42));
   const pit2A = Math.max(4, Math.round(totalLaps * 0.28));
   const pit2B = Math.max(pit2A + 4, Math.round(totalLaps * 0.65));
@@ -350,6 +373,98 @@ function buildArchetypes(totalLaps: number, weather: WeatherProfile): StrategyBl
           { compound: 'WET', laps: Math.round(totalLaps * 0.58) },
           { compound: 'INTER', laps: totalLaps - Math.round(totalLaps * 0.58) },
         ],
+      },
+    ];
+  }
+
+  if (weather === 'mixed') {
+    const start = Math.max(1, Math.min(totalLaps, Math.round(rainStartLap)));
+    const end = Math.max(start, Math.min(totalLaps, Math.round(rainEndLap)));
+    const preRain = Math.max(0, start - 1);
+    const rainSpan = Math.max(1, end - start + 1);
+    const postRain = Math.max(0, totalLaps - end);
+
+    const normalizeMixed = (candidates: StintConfig[], fallback: StintConfig[]): StintConfig[] => {
+      const positive = candidates.filter((s) => s.laps > 0);
+      return normalizeStintsToTotalLaps(positive.length > 0 ? positive : fallback, totalLaps);
+    };
+
+    // Entire race falls under rain window (rainStartLap === 1 && rainEndLap === totalLaps)
+    const fullRainA: StintConfig[] = [
+      { compound: 'INTER', laps: pit1 },
+      { compound: 'INTER', laps: Math.max(1, totalLaps - pit1) },
+    ];
+    const fullRainB: StintConfig[] = [
+      { compound: 'INTER', laps: pit2A },
+      { compound: 'WET', laps: Math.max(1, pit2B - pit2A) },
+      { compound: 'INTER', laps: Math.max(1, totalLaps - pit2B) },
+    ];
+    const fullRainC: StintConfig[] = [
+      { compound: 'WET', laps: Math.round(totalLaps * 0.55) },
+      { compound: 'INTER', laps: Math.max(1, totalLaps - Math.round(totalLaps * 0.55)) },
+    ];
+
+    const stintsA =
+      preRain === 0 && postRain === 0
+        ? normalizeMixed(fullRainA, fullRainA)
+        : normalizeMixed(
+            [
+              { compound: 'MEDIUM', laps: preRain },
+              { compound: 'INTER', laps: rainSpan },
+              { compound: 'HARD', laps: postRain },
+            ],
+            fullRainA
+          );
+
+    const stintsB =
+      preRain === 0 && postRain === 0
+        ? normalizeMixed(fullRainB, fullRainB)
+        : normalizeMixed(
+            [
+              { compound: 'SOFT', laps: preRain },
+              { compound: 'INTER', laps: rainSpan },
+              { compound: 'SOFT', laps: postRain },
+            ],
+            fullRainB
+          );
+
+    // Strategy C shifts crossover timing slightly to model a late-to-slicks / conservative cover
+    const postTrim = postRain > 2 ? 2 : 0;
+    const preExtend = postTrim === 0 && preRain > 2 && rainSpan > 2 ? 2 : 0;
+    const preC = preRain + preExtend;
+    const postC = postRain - postTrim;
+    const rainC = totalLaps - preC - postC;
+
+    const stintsC =
+      preRain === 0 && postRain === 0
+        ? normalizeMixed(fullRainC, fullRainC)
+        : normalizeMixed(
+            [
+              { compound: 'HARD', laps: preC },
+              { compound: 'INTER', laps: rainC },
+              { compound: 'MEDIUM', laps: postC },
+            ],
+            fullRainC
+          );
+
+    return [
+      {
+        id: 'strat-1stop-m-h',
+        name: `Strategy A: Reactive Crossover [${stintsA.map((s) => s.compound.charAt(0)).join(' ➔ ')}]`,
+        color: '#22C55E',
+        stints: stintsA,
+      },
+      {
+        id: 'strat-2stop-s-m-s',
+        name: `Strategy B: Attack Slick/Inter [${stintsB.map((s) => s.compound.charAt(0)).join(' ➔ ')}]`,
+        color: '#38BDF8',
+        stints: stintsB,
+      },
+      {
+        id: 'strat-1stop-h-m',
+        name: `Strategy C: Conservative Hedge [${stintsC.map((s) => s.compound.charAt(0)).join(' ➔ ')}]`,
+        color: '#F59E0B',
+        stints: stintsC,
       },
     ];
   }
@@ -395,16 +510,14 @@ function buildDeterministicPace(
   for (let stintIdx = 0; stintIdx < blueprint.stints.length; stintIdx++) {
     const stint = blueprint.stints[stintIdx];
     for (let sLap = 1; sLap <= stint.laps; sLap++) {
-      let lapTime = computeStintLapTime(sLap, raceLap, params.totalLaps, stint.compound, params);
-      if (params.trafficPenalty && stintIdx > 0 && sLap === 1) {
-        lapTime += 1.6;
-      }
+      const lapTime = computeStintLapTime(sLap, raceLap, params.totalLaps, stint.compound, params);
       laps.push(Number(lapTime.toFixed(3)));
       raceLap++;
     }
   }
   const stops = blueprint.stints.length - 1;
-  const baseTime = laps.reduce((a, b) => a + b, 0) + stops * params.pitLossSec;
+  const trafficTime = params.trafficPenalty ? stops * 1.6 : 0;
+  const baseTime = laps.reduce((a, b) => a + b, 0) + stops * params.pitLossSec + trafficTime;
   return {
     strat: blueprint,
     laps,
@@ -440,7 +553,9 @@ function simulateSingleStrategyIteration(
       const pitLap = currentLap;
       const isScPit = scLap > 0 && Math.abs(pitLap - scLap) <= 2;
       const stopLoss = isScPit ? params.pitLossSec * 0.55 : params.pitLossSec;
-      totalTime += stopLoss;
+      // Waive rejoining traffic penalty during Safety Car periods when cars queue at delta speed
+      const trafficLoss = params.trafficPenalty && !isScPit ? 1.6 : 0;
+      totalTime += stopLoss + trafficLoss;
     }
   }
   return totalTime;
@@ -453,7 +568,8 @@ export function evaluateCustomStrategy(
   rawParams: Partial<StrategyEngineParams>,
   rawStints: StintConfig[],
   optimalP50Sec: number,
-  scLaps?: number[]
+  scLaps?: number[],
+  minArchetypeTimes?: number[]
 ): CustomStrategyComparison {
   const params = sanitizeStrategyParams(rawParams);
   const stints = normalizeStintsToTotalLaps(rawStints, params.totalLaps);
@@ -467,20 +583,18 @@ export function evaluateCustomStrategy(
 
   const dp = buildDeterministicPace(blueprint, params);
   const customPrng = createMulberry32(params.seed ^ 0x9e3779b9);
-  const scChancePerLap = params.safetyCarProbPct / 100 / params.totalLaps;
 
   const times: number[] = [];
+  let customWins = 0;
   for (let iter = 0; iter < params.iterations; iter++) {
-    let scLap = scLaps ? scLaps[iter] : -1;
-    if (!scLaps) {
-      for (let l = 1; l <= params.totalLaps; l++) {
-        if (customPrng() < scChancePerLap) {
-          scLap = l;
-          break;
-        }
-      }
+    const scLap = scLaps
+      ? scLaps[iter]
+      : sampleSafetyCarLap(params.totalLaps, params.safetyCarProbPct, customPrng);
+    const totalTime = simulateSingleStrategyIteration(dp, params, scLap, customPrng);
+    times.push(totalTime);
+    if (minArchetypeTimes && iter < minArchetypeTimes.length && totalTime < minArchetypeTimes[iter]) {
+      customWins++;
     }
-    times.push(simulateSingleStrategyIteration(dp, params, scLap, customPrng));
   }
 
   times.sort((a, b) => a - b);
@@ -488,6 +602,10 @@ export function evaluateCustomStrategy(
   const p50Sec = Number(times[Math.floor(times.length * 0.5)].toFixed(2));
   const p90Sec = Number(times[Math.floor(times.length * 0.9)].toFixed(2));
   const stintsSummary = stints.map((s) => `${s.compound.charAt(0)} (${s.laps}L)`).join(' ➔ ');
+  const winRatePct =
+    minArchetypeTimes && params.iterations > 0
+      ? Number(((customWins / params.iterations) * 100).toFixed(1))
+      : 0;
 
   return {
     id: blueprint.id,
@@ -500,8 +618,8 @@ export function evaluateCustomStrategy(
     p10Sec,
     p50Sec,
     p90Sec,
-    winRatePct: 0,
-    wins: 0,
+    winRatePct,
+    wins: customWins,
     lapByLapPaceSec: dp.laps,
     deltaVsOptimalSec: Number((p50Sec - optimalP50Sec).toFixed(2)),
     stints,
@@ -518,23 +636,21 @@ export function runMonteCarloStrategies(
   const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const params = sanitizeStrategyParams(rawParams);
   const prng = createMulberry32(params.seed);
-  const archetypes = buildArchetypes(params.totalLaps, params.weather);
+  const archetypes = buildArchetypes(
+    params.totalLaps,
+    params.weather,
+    params.rainStartLap,
+    params.rainEndLap
+  );
 
   const deterministicPace = archetypes.map((strat) => buildDeterministicPace(strat, params));
   const winCounts = new Array(archetypes.length).fill(0);
   const finishTimes: number[][] = archetypes.map(() => []);
   const scLaps: number[] = [];
-
-  const scChancePerLap = params.safetyCarProbPct / 100 / params.totalLaps;
+  const minArchetypeTimes: number[] = [];
 
   for (let iter = 0; iter < params.iterations; iter++) {
-    let scLap = -1;
-    for (let l = 1; l <= params.totalLaps; l++) {
-      if (prng() < scChancePerLap) {
-        scLap = l;
-        break;
-      }
-    }
+    const scLap = sampleSafetyCarLap(params.totalLaps, params.safetyCarProbPct, prng);
     scLaps.push(scLap);
 
     let minTime = Infinity;
@@ -550,6 +666,7 @@ export function runMonteCarloStrategies(
     }
 
     winCounts[winningIndex]++;
+    minArchetypeTimes.push(minTime);
   }
 
   const results: StrategyArchetypeResult[] = deterministicPace.map((dp, sIdx) => {
@@ -583,8 +700,14 @@ export function runMonteCarloStrategies(
 
   const sumRates = results.reduce((a, b) => a + b.winRatePct, 0);
   if (results.length > 0 && Math.abs(sumRates - 100) > 0.01) {
+    let maxIdx = 0;
+    for (let i = 1; i < results.length; i++) {
+      if (results[i].winRatePct > results[maxIdx].winRatePct) {
+        maxIdx = i;
+      }
+    }
     const diff = Number((100 - sumRates).toFixed(1));
-    results[0].winRatePct = Number((results[0].winRatePct + diff).toFixed(1));
+    results[maxIdx].winRatePct = Math.max(0, Number((results[maxIdx].winRatePct + diff).toFixed(1)));
   }
 
   let highestWins = -1;
@@ -600,7 +723,7 @@ export function runMonteCarloStrategies(
 
   const customStrategy =
     customStints && customStints.length > 0
-      ? evaluateCustomStrategy(params, customStints, optimalP50, scLaps)
+      ? evaluateCustomStrategy(params, customStints, optimalP50, scLaps, minArchetypeTimes)
       : undefined;
 
   const endTime = typeof performance !== 'undefined' ? performance.now() : Date.now();

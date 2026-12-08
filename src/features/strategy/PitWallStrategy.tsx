@@ -57,7 +57,7 @@ export const PitWallStrategy: React.FC = () => {
               Race Strategy &amp; <F1TermTooltip termKey="undercut">Undercut</F1TermTooltip> Optimizer
             </h1>
             <p className="font-mono text-xs text-[#8494AB] mt-0.5">
-              1,000 PERMUTATIONS PER DISPATCH • SEEDED DETERMINISTIC MULBERRY32 PRNG
+              {currentParams.iterations.toLocaleString()} PERMUTATIONS PER DISPATCH • SEEDED DETERMINISTIC MULBERRY32 PRNG
             </p>
           </div>
         </section>
