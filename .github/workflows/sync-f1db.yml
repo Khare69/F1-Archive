@@ -24,7 +24,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: 'dev'
+          ref: 'main'
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -32,14 +32,21 @@ jobs:
           node-version: 20
           cache: 'npm'
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install dependencies
         run: npm ci
 
       - name: Check F1DB Release Tag
         id: check-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          LATEST_TAG=$(curl -s -H "User-Agent: F1-Archive-CI" https://api.github.com/repos/f1db/f1db/releases/latest | jq -r .tag_name // empty)
-          CURRENT_VERSION=$(jq -r .f1dbVersion src/data/generated/meta.json // empty)
+          LATEST_TAG=$(curl -fsSL -H "User-Agent: F1-Archive-CI" -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/repos/f1db/f1db/releases/latest | jq -r '.tag_name // empty')
+          CURRENT_VERSION=$(jq -r '.f1dbVersion // empty' public/data/index/meta.json)
           echo "Latest F1DB Release: $LATEST_TAG"
           echo "Current Archive Version: $CURRENT_VERSION"
 
@@ -53,21 +60,53 @@ jobs:
 
       - name: Run F1DB Automated ETL Pipeline
         if: steps.check-release.outputs.should_sync == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run sync:data
 
-      - name: Verify Code Quality & Type Integrity
+      - name: Verify Code Quality, Types & Coverage
         if: steps.check-release.outputs.should_sync == 'true'
         run: |
           npm run lint
           npx tsc -b
+          npm run test:coverage
 
-      - name: Execute Known-Facts & Data Integrity Test Suite
+      - name: Verify Production Build & Bundle Budgets
         if: steps.check-release.outputs.should_sync == 'true'
-        run: npm test
+        env:
+          SKIP_DATA_SYNC: '1'
+        run: |
+          npm run build
+          npm run size
 
-      - name: Verify Production Build
+      - name: Open Automated Data Sync PR
         if: steps.check-release.outputs.should_sync == 'true'
-        run: npm run build
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          base: main
+          branch: chore/f1db-sync-${{ steps.check-release.outputs.f1db_tag }}
+          commit-message: "chore(data): sync F1DB dataset (${{ steps.check-release.outputs.f1db_tag }})"
+          title: "chore(data): sync F1DB dataset (${{ steps.check-release.outputs.f1db_tag }})"
+          body: |
+            Automated weekly F1DB post-race synchronization to `${{ steps.check-release.outputs.f1db_tag }}`.
+
+            - Regenerated minified JSON artifacts under `public/data/`.
+            - Verified with `npm run lint`, `npx tsc -b`, `npm run test:coverage`, `npm run build`, and `npm run size`.
+          add-paths: |
+            public/data/
+
+      - name: Trigger Cloudflare Pages Deploy Hook
+        if: steps.check-release.outputs.should_sync == 'true'
+        env:
+          CF_PAGES_DEPLOY_HOOK: ${{ secrets.CF_PAGES_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$CF_PAGES_DEPLOY_HOOK" ]; then
+            curl -fsSL -X POST "$CF_PAGES_DEPLOY_HOOK"
+            echo "Triggered Cloudflare Pages deploy hook."
+          else
+            echo "CF_PAGES_DEPLOY_HOOK secret not configured; skipping deploy hook."
+          fi
 
       - name: Archive Generated Data Artifacts
         if: steps.check-release.outputs.should_sync == 'true'
@@ -75,6 +114,5 @@ jobs:
         with:
           name: f1db-generated-data
           path: |
-            src/data/generated/
             public/data/
           retention-days: 30

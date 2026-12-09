@@ -13,23 +13,49 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
-export function buildBrowserSqlite(): void {
-  const scriptPath = path.resolve(__dirname, 'build_browser_sqlite.py');
+export function resolvePythonBinary(): string {
+  const candidates: string[] = [];
+
+  if (process.env.PYTHON?.trim()) {
+    candidates.push(process.env.PYTHON.trim());
+  }
+
   const venvPythonWin = path.resolve(ROOT_DIR, 'backend', '.venv', 'Scripts', 'python.exe');
   const venvPythonPosix = path.resolve(ROOT_DIR, 'backend', '.venv', 'bin', 'python');
-
-  let pythonBin = 'python';
   if (fs.existsSync(venvPythonWin)) {
-    pythonBin = venvPythonWin;
-  } else if (fs.existsSync(venvPythonPosix)) {
-    pythonBin = venvPythonPosix;
+    candidates.push(venvPythonWin);
   }
+  if (fs.existsSync(venvPythonPosix)) {
+    candidates.push(venvPythonPosix);
+  }
+
+  if (process.platform === 'win32') {
+    candidates.push('python', 'py', 'python3');
+  } else {
+    candidates.push('python3', 'python');
+  }
+
+  for (const candidate of candidates) {
+    const probe = spawnSync(candidate, ['--version'], { stdio: 'ignore' });
+    if (!probe.error && probe.status === 0) {
+      return candidate;
+    }
+  }
+
+  throw new Error(
+    `Unable to locate a working Python 3 interpreter (tried: ${candidates.join(', ')}). Set PYTHON env var or install Python 3.`
+  );
+}
+
+export function buildBrowserSqlite(): void {
+  const scriptPath = path.resolve(__dirname, 'build_browser_sqlite.py');
+  const pythonBin = resolvePythonBinary();
 
   console.log(`[buildBrowserSqlite] Running ${scriptPath} using ${pythonBin}...`);
 
   const result = spawnSync(pythonBin, [scriptPath], {
     stdio: 'inherit',
-    cwd: ROOT_DIR
+    cwd: ROOT_DIR,
   });
 
   if (result.error) {

@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
-export type UpstreamErrorCode = 'TIMEOUT' | 'RATE_LIMITED' | 'HTTP_ERROR' | 'SCHEMA_DRIFT' | 'NETWORK';
+export type UpstreamErrorCode =
+  | 'TIMEOUT'
+  | 'RATE_LIMITED'
+  | 'HTTP_ERROR'
+  | 'SCHEMA_DRIFT'
+  | 'NETWORK'
+  | 'ABORTED'
+  | 'INVALID_JSON';
 
 export class UpstreamApiError extends Error {
   public readonly code: UpstreamErrorCode;

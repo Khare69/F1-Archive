@@ -3,7 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useQueryStates, parseAsString, parseAsBoolean, parseAsStringLiteral } from 'nuqs';
 import { useCircuitGeometry } from '../circuits/circuitGeometryClient';
-import type { TelemetryShowdown, StrategySessionData } from '../../types/telemetry';
+import { useStrategySessionQuery } from '../../services/archiveDataClient';
+import type { TelemetryShowdown } from '../../types/telemetry';
 import { GhostLapViewer3D, type PlaybackHandle } from './components/GhostLapViewer3D';
 import { TelemetryTraceChart } from './components/TelemetryTraceChart';
 import { TransportControls } from './components/TransportControls';
@@ -130,7 +131,13 @@ export const TelemetryHub: React.FC = () => {
   }, [indexList, includeExperimental]);
 
   // Load active showdown telemetry pack (Tier 1 Precomputed Offline Data)
-  const { data: showdown, isLoading } = useQuery<TelemetryShowdown>({
+  const {
+    data: showdown,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery<TelemetryShowdown>({
     queryKey: ['telemetry-pack', activeSlug],
     queryFn: async () => {
       const pack = await fetchTelemetryPack(activeSlug);
@@ -146,15 +153,7 @@ export const TelemetryHub: React.FC = () => {
   );
 
   // Load strategy dataset
-  const { data: strategyData } = useQuery<StrategySessionData>({
-    queryKey: ['strategy_data', activeSlug],
-    queryFn: async () => {
-      const res = await fetch(`/data/telemetry/strategy-${activeSlug}.json`);
-      if (!res.ok) throw new Error(`Failed to load strategy data: ${activeSlug}`);
-      return res.json();
-    },
-    enabled: Boolean(activeSlug),
-  });
+  const { data: strategyData } = useStrategySessionQuery(activeSlug);
 
   const activeShowdown = (customPack || showdown) as TelemetryShowdown | undefined;
 
@@ -185,17 +184,21 @@ export const TelemetryHub: React.FC = () => {
     loop: false,
   });
 
-  // Sync ref when showdown changes and reset per-pack color overrides
+  // Reset playback state ONLY when the active pack/duration changes
   useEffect(() => {
     playbackRef.current.time = 0;
     playbackRef.current.duration = maxDuration;
     playbackRef.current.isPlaying = false;
-    playbackRef.current.speed = Number(urlParams.speed) || 1.0;
-    playbackRef.current.loop = loop;
     setPlaybackTime(0);
     setIsPlaying(false);
     setScrubProgress(null);
-  }, [activeSlug, maxDuration, urlParams.speed, loop]);
+  }, [activeSlug, customPack?.slug, maxDuration]);
+
+  // Update speed & loop without resetting playback progress or pausing
+  useEffect(() => {
+    playbackRef.current.speed = Number(urlParams.speed) || 1.0;
+    playbackRef.current.loop = loop;
+  }, [urlParams.speed, loop]);
 
   useEffect(() => {
     setCustomColors({});
@@ -314,13 +317,13 @@ export const TelemetryHub: React.FC = () => {
   }, []);
 
   usePageMeta({
-    title: showdown
-      ? `${showdown.title} — 3D Telemetry Ghost-Lap & Strategy Analytics`
+    title: activeShowdown
+      ? `${activeShowdown.title} — 3D Telemetry Ghost-Lap & Strategy Analytics`
       : '3D Telemetry Ghost-Lap Replay & Strategy Analytics',
-    description: showdown
-      ? `Compare ${showdown.driverA.driverName} vs. ${showdown.driverB.driverName} at ${showdown.circuitName}. Interactive 3D ghost lap replay, 25 mini-sectors, and fuel-corrected tyre degradation analysis.`
+    description: activeShowdown
+      ? `Compare ${activeShowdown.driverA.driverName} vs. ${activeShowdown.driverB.driverName} at ${activeShowdown.circuitName}. Interactive 3D ghost lap replay, 25 mini-sectors, and fuel-corrected tyre degradation analysis.`
       : '3D Telemetry Ghost-Lap Replay, 25-segment mini-sectors, and race pace tyre degradation modeling for Formula 1.',
-    canonicalPath: `/telemetry${showdown ? `/${showdown.slug}` : ''}`,
+    canonicalPath: `/telemetry${activeShowdown ? `/${activeShowdown.slug}` : ''}`,
   });
 
   const colorA = customColors.a || activeShowdown?.driverA.teamColor || '#00D2BE';
@@ -338,7 +341,7 @@ export const TelemetryHub: React.FC = () => {
                 TELEMETRY VAULT // TIER 1 PRECOMPUTED GHOST-LAP ENGINE
               </span>
               <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-400">
-                {showdown?.feedAvailability === 'full' ? '● FULL FEED (200 HZ)' : '◐ PARTIAL FEED'}
+                {activeShowdown?.feedAvailability === 'full' ? '● FULL TELEMETRY (200 PTS/LAP)' : '◐ PARTIAL FEED'}
               </span>
             </div>
 
@@ -454,7 +457,32 @@ export const TelemetryHub: React.FC = () => {
           </div>
         )}
 
-        {isLoading || !activeShowdown ? (
+        {isError && !customPack ? (
+          <div className="flex min-h-64 w-full flex-col items-center justify-center gap-4 rounded-lg border border-[#E10600]/40 bg-[#11151E] p-6 text-center">
+            <span className="font-mono text-xs uppercase tracking-widest text-[#E10600] font-bold">
+              TELEMETRY PACK UNAVAILABLE ({activeSlug})
+            </span>
+            <p className="font-mono text-xs text-[#8494AB] max-w-md">
+              {error instanceof Error ? error.message : 'Unable to load the requested telemetry showdown pack.'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => refetch()}
+                className="rounded border border-white/15 bg-white/5 px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-white hover:bg-white/10 transition-colors"
+              >
+                Retry Fetch
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/telemetry/silverstone-2024-ham-vs-ver')}
+                className="rounded border border-[#E10600]/50 bg-[#E10600]/20 px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-white hover:bg-[#E10600]/30 transition-colors"
+              >
+                Return to Default Showdown
+              </button>
+            </div>
+          </div>
+        ) : isLoading || !activeShowdown ? (
           <div className="flex h-64 w-full flex-col items-center justify-center rounded-lg border border-white/10 bg-[#11151E] p-6 text-center">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#E10600] border-t-transparent mb-3" />
             <span className="font-mono text-xs uppercase tracking-widest text-[#8494AB]">
@@ -561,7 +589,11 @@ export const TelemetryHub: React.FC = () => {
                     ⚡ LAUNCH MONTE CARLO PIT WALL &amp; UNDERCUT SIMULATOR ➔
                   </button>
                 </div>
-                {strategyData ? (
+                {customPack ? (
+                  <div className="flex h-48 w-full items-center justify-center rounded border border-white/5 bg-[#11151E] px-6 text-center text-xs font-mono text-[#8494AB]">
+                    STINT PACE &amp; TYRE DEGRADATION DATA UNAVAILABLE FOR CUSTOM LIVE OPENF1 PACKS
+                  </div>
+                ) : strategyData ? (
                   <StrategyAnalytics
                     strategyData={strategyData}
                     circuitName={activeShowdown.circuitName}

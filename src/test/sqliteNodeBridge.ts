@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sqlite3Init from '@sqlite.org/sqlite-wasm';
-import type { HistorianQueryResult, QueryResultColumn } from '../features/historian/types';
+import type { HistorianQueryResult } from '../features/historian/types';
+import { extractTypedRowsAndColumns, type SqliteRowStatement } from '../features/historian/sqliteResultUtils';
 
 export interface NodeSqliteBridge {
   init: () => Promise<void>;
@@ -13,11 +14,8 @@ export interface NodeSqliteBridge {
   ) => Promise<HistorianQueryResult>;
 }
 
-interface SqlitePreparedStmt {
+interface SqlitePreparedStmt extends SqliteRowStatement {
   bind: (params: (string | number)[]) => void;
-  getColumnNames: () => string[];
-  step: () => boolean;
-  get: (target: Record<string, unknown>) => Record<string, unknown>;
   finalize: () => void;
 }
 
@@ -85,33 +83,7 @@ async function executeNodeSqlite(
       stmt.bind(params);
     }
 
-    const columnNames = stmt.getColumnNames();
-    const columns: QueryResultColumn[] = columnNames.map((name) => ({
-      key: name,
-      label: name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-      type: 'text',
-    }));
-
-    const rows: Record<string, unknown>[] = [];
-    let count = 0;
-
-    while (stmt.step()) {
-      count++;
-      if (count > maxRows) break;
-
-      const rowObj = stmt.get({});
-      for (const col of columns) {
-        const val = rowObj[col.key];
-        if (val !== undefined && val !== null) {
-          if (typeof val === 'boolean') {
-            col.type = 'boolean';
-          } else if (typeof val === 'number' && col.type !== 'boolean') {
-            col.type = 'number';
-          }
-        }
-      }
-      rows.push(rowObj);
-    }
+    const { columns, rows, truncated } = extractTypedRowsAndColumns(stmt, maxRows);
 
     return {
       status: 'ok',
@@ -125,7 +97,7 @@ async function executeNodeSqlite(
       executionTimeMs: Math.round(performance.now() - startTime),
       source: 'sqlite_wasm',
       chartType: 'table',
-      truncated: count > maxRows,
+      truncated,
     };
   } finally {
     stmt.finalize();

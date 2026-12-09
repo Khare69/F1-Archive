@@ -198,5 +198,56 @@ describe('useGlobalShortcuts hook', () => {
 
       expect(localStorage.getItem('f1_archive_experience_mode')).toBe('developer');
     });
+
+    it('blocks ?, Shift+D, and 1-5 when a dialog or inspect drawer is open, while allowing Ctrl+K to toggle search only when no other dialog is open', () => {
+      const onToggleSearch = vi.fn();
+      const onOpenShortcuts = vi.fn();
+      localStorage.setItem('f1_archive_experience_mode', 'enthusiast');
+
+      // Case 1: Only SearchPalette is open -> Ctrl+K toggles it closed; ?, Shift+D, 2 are blocked
+      const { unmount } = renderHook(
+        () =>
+          useGlobalShortcuts({
+            onToggleSearch,
+            onOpenShortcuts,
+            isModalOpen: true,
+            isSearchOpen: true,
+            isOtherModalOpen: false,
+          }),
+        { wrapper }
+      );
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      expect(onToggleSearch).toHaveBeenCalledTimes(1);
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'D', shiftKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+      expect(onOpenShortcuts).not.toHaveBeenCalled();
+      expect(localStorage.getItem('f1_archive_experience_mode')).toBe('enthusiast');
+      expect(mockNavigate).not.toHaveBeenCalled();
+
+      unmount();
+      onToggleSearch.mockClear();
+
+      // Case 2: InspectQueryDrawer in DOM blocks Ctrl+K, ?, Shift+D, and 2 even if props didn't flag it
+      const drawer = document.createElement('div');
+      drawer.setAttribute('data-testid', 'inspect-query-drawer');
+      document.body.appendChild(drawer);
+
+      renderHook(
+        () => useGlobalShortcuts({ onToggleSearch, onOpenShortcuts }),
+        { wrapper }
+      );
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'D', shiftKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+      expect(onToggleSearch).not.toHaveBeenCalled();
+      expect(onOpenShortcuts).not.toHaveBeenCalled();
+      expect(localStorage.getItem('f1_archive_experience_mode')).toBe('enthusiast');
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
   });
 });

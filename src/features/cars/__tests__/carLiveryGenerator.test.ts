@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   createCarbonWeaveTexture,
   createCarbonWeaveTextures,
+  resetSharedCarbonWeaveCache,
   createTyreSidewallTexture,
   getTeamLiveryTextures,
   getTeamLiveryTexture,
@@ -13,6 +14,7 @@ import {
 describe('carLiveryGenerator', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    resetSharedCarbonWeaveCache();
   });
 
   describe('createCarbonWeaveTexture', () => {
@@ -62,6 +64,7 @@ describe('carLiveryGenerator', () => {
       const result = getTeamLiveryTextures('ferrari', { raceNumber: 16 });
 
       expect(result.liveryMap).toBeInstanceOf(THREE.CanvasTexture);
+      expect(result.liveryMap!.colorSpace).toBe(THREE.SRGBColorSpace);
       expect(result.carbonRoughnessMap).toBeInstanceOf(THREE.CanvasTexture);
       expect(typeof result.dispose).toBe('function');
 
@@ -70,19 +73,59 @@ describe('carLiveryGenerator', () => {
       expect(fakeCtx.fillText).toHaveBeenCalledWith('16', expect.any(Number), expect.any(Number));
       expect(fakeCtx.fillText).toHaveBeenCalledWith('SF', expect.any(Number), expect.any(Number));
 
-      // Verify disposal cleans up all generated textures
+      // Verify disposal cleans up per-team livery & tyre textures while preserving shared carbon cache
       const liveryDisposeSpy = vi.spyOn(result.liveryMap!, 'dispose');
       const carbonDisposeSpy = vi.spyOn(result.carbonRoughnessMap!, 'dispose');
       const bumpDisposeSpy = vi.spyOn(result.carbonBumpMap!, 'dispose');
       const tyreDisposeSpy = vi.spyOn(result.tyreSidewallMap!, 'dispose');
 
       result.dispose();
-      expect(liveryDisposeSpy).toHaveBeenCalled();
-      expect(carbonDisposeSpy).toHaveBeenCalled();
-      expect(bumpDisposeSpy).toHaveBeenCalled();
-      expect(tyreDisposeSpy).toHaveBeenCalled();
+      expect(liveryDisposeSpy).toHaveBeenCalledTimes(1);
+      expect(tyreDisposeSpy).toHaveBeenCalledTimes(1);
+      expect(carbonDisposeSpy).not.toHaveBeenCalled();
+      expect(bumpDisposeSpy).not.toHaveBeenCalled();
+
+      // A second team reuses the exact same shared 256x256 carbon singleton
+      const second = getTeamLiveryTextures('mclaren');
+      expect(second.carbonRoughnessMap).toBe(result.carbonRoughnessMap);
+      expect(second.carbonBumpMap).toBe(result.carbonBumpMap);
+      second.dispose();
+
+      // Explicit cache teardown disposes the shared carbon singleton
+      resetSharedCarbonWeaveCache();
+      expect(carbonDisposeSpy).toHaveBeenCalledTimes(1);
+      expect(bumpDisposeSpy).toHaveBeenCalledTimes(1);
 
       getContextSpy.mockRestore();
+    });
+
+    it('getTeamLiveryTexture creates only a sRGB livery texture without leaking auxiliary textures', () => {
+      const fakeCtx = {
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 0,
+        font: '',
+        textAlign: '',
+        textBaseline: '',
+        fillRect: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        closePath: vi.fn(),
+        fill: vi.fn(),
+        stroke: vi.fn(),
+        arc: vi.fn(),
+        fillText: vi.fn(),
+      } as unknown as CanvasRenderingContext2D;
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeCtx);
+      const createElSpy = vi.spyOn(document, 'createElement');
+
+      const tex = getTeamLiveryTexture({ id: 'ferrari', color: '#E10600' } as any);
+      expect(tex).toBeInstanceOf(THREE.CanvasTexture);
+      expect(tex!.colorSpace).toBe(THREE.SRGBColorSpace);
+      // Only a single <canvas> element is allocated (no discarded tyre/carbon canvases)
+      expect(createElSpy).toHaveBeenCalledTimes(1);
+      tex!.dispose();
     });
 
     it('generates distinct liveries for all 11 active 2026 constructors without throwing', () => {

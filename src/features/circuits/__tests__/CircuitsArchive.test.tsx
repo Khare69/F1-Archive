@@ -106,7 +106,7 @@ describe('CircuitsArchive & circuitGeometryClient', () => {
     it('switches between Past Winners and Layout Eras tabs', async () => {
       renderCircuitsArchive('/circuits/spa-francorchamps');
 
-      const erasTab = screen.getByRole('button', { name: /LAYOUT ERAS/i });
+      const erasTab = await screen.findByRole('button', { name: /LAYOUT ERAS/i });
       fireEvent.click(erasTab);
 
       // Verify layout eras tab switches cleanly

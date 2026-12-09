@@ -33,28 +33,28 @@ const renderWithRouter = (ui: React.ReactElement, initialEntries = ['/teams/ferr
 };
 
 describe('TeamsArchive Component', () => {
-  it('renders constructors archive header and category filters', () => {
+  it('renders constructors archive header and category filters', async () => {
     renderWithRouter(<TeamsArchive />);
 
+    expect(await screen.findByRole('button', { name: /ACTIVE 2026/i })).toBeInTheDocument();
     expect(screen.getAllByText(/CONSTRUCTORS/i).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /ACTIVE 2026/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /HISTORIC/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^ALL$/i })).toBeInTheDocument();
   });
 
-  it('switches between active and historic grid filters', () => {
+  it('switches between active and historic grid filters', async () => {
     renderWithRouter(<TeamsArchive />);
 
-    const historicBtn = screen.getByRole('button', { name: /HISTORIC/i });
+    const historicBtn = await screen.findByRole('button', { name: /HISTORIC/i });
     fireEvent.click(historicBtn);
 
     expect(historicBtn.className).toContain('active');
   });
 
-  it('displays 2026 Regulation Spec and specs2026 for active 2026 Ferrari without SF-24', () => {
+  it('displays 2026 Regulation Spec and specs2026 for active 2026 Ferrari without SF-24', async () => {
     renderWithRouter(<TeamsArchive />);
 
-    expect(screen.getByText(/TECHNICAL SPECIFICATIONS/i)).toBeInTheDocument();
+    expect(await screen.findByText(/TECHNICAL SPECIFICATIONS/i)).toBeInTheDocument();
     expect(screen.getByText(/WORLD CHAMPIONSHIPS/i)).toBeInTheDocument();
     expect(screen.getAllByText(/2026 Regulation Spec/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/768 kg/i)).toBeInTheDocument();

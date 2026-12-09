@@ -17,26 +17,62 @@ function normalizeString(str: string): string {
     .trim();
 }
 
-function escapeRegExp(string: string): string {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function hasWordBoundaryMatch(text: string, term: string): boolean {
-  const normText = normalizeString(text);
-  const normTerm = normalizeString(term);
+const regexCache = new Map<string, RegExp>();
+
+function getWordBoundaryRegex(normTerm: string): RegExp {
+  let cached = regexCache.get(normTerm);
+  if (!cached) {
+    cached = new RegExp(`(?<![a-z0-9])${escapeRegExp(normTerm)}(?![a-z0-9])`, 'i');
+    regexCache.set(normTerm, cached);
+  }
+  return cached;
+}
+
+function hasWordBoundaryMatchNorm(normText: string, rawTerm: string): boolean {
+  const normTerm = normalizeString(rawTerm);
   if (!normTerm) return false;
-  const regex = new RegExp(`(?<![a-z0-9])${escapeRegExp(normTerm)}(?![a-z0-9])`, 'i');
-  return regex.test(normText);
+  return getWordBoundaryRegex(normTerm).test(normText);
 }
 
-function consumeMatchedTerm(text: string, term: string): string {
-  const normTerm = normalizeString(term);
-  if (!normTerm) return text;
+function consumeMatchedTerm(normText: string, rawTerm: string): string {
+  const normTerm = normalizeString(rawTerm);
+  if (!normTerm) return normText;
   const regex = new RegExp(`(?<![a-z0-9])${escapeRegExp(normTerm)}(?![a-z0-9])`, 'gi');
-  return text.replace(regex, ' ');
+  return normText.replace(regex, ' ');
 }
 
-// Built-in entity index covering historical drivers, constructors, and circuits
+function tokenizeNormalized(str: string): string[] {
+  return normalizeString(str)
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 0);
+}
+
+function hasHighPresetOverlap(normInput: string, candidate: string): boolean {
+  const normCandidate = normalizeString(candidate);
+  if (!normCandidate) return false;
+  if (normInput === normCandidate) return true;
+
+  const inputTokens = tokenizeNormalized(normInput);
+  const candidateTokens = tokenizeNormalized(normCandidate);
+  if (inputTokens.length < 3 || candidateTokens.length < 3) return false;
+
+  const inputSet = new Set(inputTokens);
+  const candidateSet = new Set(candidateTokens);
+  let overlap = 0;
+  for (const tok of inputSet) {
+    if (candidateSet.has(tok)) overlap++;
+  }
+
+  const inputCoverage = overlap / inputSet.size;
+  const candidateCoverage = overlap / candidateSet.size;
+  return inputCoverage >= 0.8 && candidateCoverage >= 0.8;
+}
+
+// Built-in entity index aligned with canonical F1DB SQLite IDs
 export const DEFAULT_ENTITY_INDEX: EntityIndex = {
   drivers: [
     { id: 'lewis-hamilton', name: 'Lewis Hamilton', surname: 'Hamilton', aliases: ['hamilton', 'sir lewis'] },
@@ -70,17 +106,21 @@ export const DEFAULT_ENTITY_INDEX: EntityIndex = {
     { id: 'mercedes', name: 'Mercedes', aliases: ['mercedes-amg', 'mercedes'] },
     { id: 'red-bull', name: 'Red Bull', aliases: ['red bull racing', 'red bull', 'rbr'] },
     { id: 'williams', name: 'Williams', aliases: ['williams racing', 'williams'] },
-    { id: 'renault', name: 'Renault', aliases: ['renault f1', 'renault', 'alpine'] },
+    { id: 'renault', name: 'Renault', aliases: ['renault f1', 'renault'] },
+    { id: 'alpine', name: 'Alpine', aliases: ['alpine', 'alpine f1', 'bwt alpine'] },
     { id: 'aston-martin', name: 'Aston Martin', aliases: ['aston martin'] },
     { id: 'audi', name: 'Audi', aliases: ['audi'] },
     { id: 'cadillac', name: 'Cadillac', aliases: ['cadillac'] },
     { id: 'haas', name: 'Haas', aliases: ['haas f1 team', 'haas'] },
-    { id: 'racing-bulls', name: 'Racing Bulls', aliases: ['racing bulls', 'rb', 'toro rosso', 'alphatauri'] }
+    { id: 'toro-rosso', name: 'Toro Rosso', aliases: ['toro rosso', 'scuderia toro rosso'] },
+    { id: 'alphatauri', name: 'AlphaTauri', aliases: ['alphatauri', 'alpha tauri'] },
+    { id: 'rb', name: 'RB', aliases: ['rb', 'vcarb'] },
+    { id: 'racing-bulls', name: 'Racing Bulls', aliases: ['racing bulls'] }
   ],
   circuits: [
     { id: 'monza', name: 'Monza', aliases: ['monza', 'autodromo nazionale di monza', 'temple of speed'] },
     { id: 'silverstone', name: 'Silverstone', aliases: ['silverstone', 'silverstone circuit'] },
-    { id: 'spa', name: 'Spa-Francorchamps', aliases: ['spa', 'spa-francorchamps'] },
+    { id: 'spa-francorchamps', name: 'Spa-Francorchamps', aliases: ['spa', 'spa-francorchamps'] },
     { id: 'monaco', name: 'Monaco', aliases: ['monaco', 'monte carlo', 'circuit de monaco'] },
     { id: 'suzuka', name: 'Suzuka', aliases: ['suzuka', 'suzuka circuit'] },
     { id: 'interlagos', name: 'Interlagos', aliases: ['interlagos', 'autodromo jose carlos pace', 'brazil'] },
@@ -91,17 +131,75 @@ export const DEFAULT_ENTITY_INDEX: EntityIndex = {
   ]
 };
 
+/**
+ * Quote-aware display formatter for bound SQLite `?` placeholders.
+ * Never substitutes `?` inside single-quoted (`''`-escaped) or double-quoted SQL literals.
+ */
 export function formatSqlWithBoundParamsForDisplay(sql: string, params: (string | number)[]): string {
   if (!params || params.length === 0) return sql;
 
   let paramIdx = 0;
-  return sql.replace(/\?/g, () => {
-    if (paramIdx >= params.length) return '?';
-    const val = params[paramIdx++];
-    if (typeof val === 'number') return String(val);
-    const escaped = String(val).replace(/'/g, "''");
-    return `'${escaped}'`;
-  });
+  let inSingle = false;
+  let inDouble = false;
+  let out = '';
+
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+
+    if (!inSingle && !inDouble) {
+      if (ch === "'") {
+        inSingle = true;
+        out += ch;
+      } else if (ch === '"') {
+        inDouble = true;
+        out += ch;
+      } else if (ch === '?' && paramIdx < params.length) {
+        const val = params[paramIdx++];
+        if (typeof val === 'number') {
+          out += String(val);
+        } else {
+          out += `'${String(val).replace(/'/g, "''")}'`;
+        }
+      } else {
+        out += ch;
+      }
+    } else if (inSingle) {
+      out += ch;
+      if (ch === "'") {
+        if (i + 1 < sql.length && sql[i + 1] === "'") {
+          out += sql[++i];
+        } else {
+          inSingle = false;
+        }
+      }
+    } else {
+      out += ch;
+      if (ch === '"') {
+        if (i + 1 < sql.length && sql[i + 1] === '"') {
+          out += sql[++i];
+        } else {
+          inDouble = false;
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
+type QueryIntent = 'wins' | 'poles' | 'podiums' | 'standings' | 'results';
+
+function buildPositionClause(intent: QueryIntent, tableAlias = 'rr'): { filter: string; label: string } {
+  if (intent === 'wins') {
+    return { filter: ` AND ${tableAlias}.position_number = 1`, label: 'victories' };
+  }
+  if (intent === 'poles') {
+    return { filter: ` AND ${tableAlias}.grid_position_number = 1`, label: 'pole positions' };
+  }
+  if (intent === 'podiums') {
+    return { filter: ` AND ${tableAlias}.position_number IN (1, 2, 3)`, label: 'podiums' };
+  }
+  return { filter: '', label: 'results' };
 }
 
 export function parseNaturalLanguageQuery(
@@ -129,16 +227,11 @@ export function parseNaturalLanguageQuery(
 
   const normInput = normalizeString(input);
 
-  // 1. Check exact or high-confidence match with presets
+  // 1. Check exact or high-token-overlap match with presets
   for (const preset of HISTORIAN_PRESETS) {
-    const normPrompt = normalizeString(preset.naturalPrompt);
-    const normTitle = normalizeString(preset.title);
-
     if (
-      normInput === normPrompt ||
-      normInput === normTitle ||
-      (normInput.length > 8 && normPrompt.includes(normInput)) ||
-      (normInput.length > 8 && normTitle.includes(normInput))
+      hasHighPresetOverlap(normInput, preset.naturalPrompt) ||
+      hasHighPresetOverlap(normInput, preset.title)
     ) {
       return {
         matched: true,
@@ -153,7 +246,6 @@ export function parseNaturalLanguageQuery(
   }
 
   // 2. Extract multi-entity slots
-  // Extract decade (e.g., 1980s, 2000s, 2020s) and 4-digit year (1950 - 2026)
   let decadeStart: number | null = null;
   let decadeEnd: number | null = null;
   const decadeMatch = normInput.match(/\b(19[5-9]0|20[0-2]0)s\b/);
@@ -174,14 +266,14 @@ export function parseNaturalLanguageQuery(
 
   for (const driver of entityIndex.drivers) {
     if (matchedDrivers.length >= 2) break;
-    if (hasWordBoundaryMatch(remainingDriverText, driver.name)) {
+    if (hasWordBoundaryMatchNorm(remainingDriverText, driver.name)) {
       matchedDrivers.push(driver);
       remainingDriverText = consumeMatchedTerm(remainingDriverText, driver.name);
       continue;
     }
     const multiWordAlias = (driver.aliases || []).find((alias) => {
       const normAlias = normalizeString(alias);
-      return normAlias.includes(' ') && !STOPWORDS.has(normAlias) && hasWordBoundaryMatch(remainingDriverText, normAlias);
+      return normAlias.includes(' ') && !STOPWORDS.has(normAlias) && hasWordBoundaryMatchNorm(remainingDriverText, normAlias);
     });
     if (multiWordAlias) {
       matchedDrivers.push(driver);
@@ -196,7 +288,7 @@ export function parseNaturalLanguageQuery(
     const aliasMatch = (driver.aliases || []).find((alias) => {
       const normAlias = normalizeString(alias);
       if (STOPWORDS.has(normAlias) || normAlias.length < 3) return false;
-      return hasWordBoundaryMatch(remainingDriverText, normAlias);
+      return hasWordBoundaryMatchNorm(remainingDriverText, normAlias);
     });
     if (aliasMatch) {
       matchedDrivers.push(driver);
@@ -205,7 +297,7 @@ export function parseNaturalLanguageQuery(
     }
 
     const normSurname = normalizeString(driver.surname);
-    if (normSurname.length >= 3 && !STOPWORDS.has(normSurname) && hasWordBoundaryMatch(remainingDriverText, normSurname)) {
+    if (normSurname.length >= 3 && !STOPWORDS.has(normSurname) && hasWordBoundaryMatchNorm(remainingDriverText, normSurname)) {
       matchedDrivers.push(driver);
       remainingDriverText = consumeMatchedTerm(remainingDriverText, normSurname);
     }
@@ -216,14 +308,14 @@ export function parseNaturalLanguageQuery(
   // Extract constructor
   let matchedConstructor: { id: string; name: string } | null = null;
   for (const constructor of entityIndex.constructors) {
-    if (hasWordBoundaryMatch(normInput, constructor.name)) {
+    if (hasWordBoundaryMatchNorm(normInput, constructor.name)) {
       matchedConstructor = constructor;
       break;
     }
     const aliasMatch = (constructor.aliases || []).some((alias) => {
       const normAlias = normalizeString(alias);
       if (STOPWORDS.has(normAlias)) return false;
-      return hasWordBoundaryMatch(normInput, alias);
+      return hasWordBoundaryMatchNorm(normInput, normAlias);
     });
     if (aliasMatch) {
       matchedConstructor = constructor;
@@ -234,14 +326,14 @@ export function parseNaturalLanguageQuery(
   // Extract circuit
   let matchedCircuit: { id: string; name: string } | null = null;
   for (const circuit of entityIndex.circuits) {
-    if (hasWordBoundaryMatch(normInput, circuit.name)) {
+    if (hasWordBoundaryMatchNorm(normInput, circuit.name)) {
       matchedCircuit = circuit;
       break;
     }
     const aliasMatch = (circuit.aliases || []).some((alias) => {
       const normAlias = normalizeString(alias);
       if (STOPWORDS.has(normAlias)) return false;
-      return hasWordBoundaryMatch(normInput, alias);
+      return hasWordBoundaryMatchNorm(normInput, normAlias);
     });
     if (aliasMatch) {
       matchedCircuit = circuit;
@@ -250,7 +342,7 @@ export function parseNaturalLanguageQuery(
   }
 
   // Determine user intent
-  let intent: 'wins' | 'poles' | 'podiums' | 'standings' | 'results' = 'results';
+  let intent: QueryIntent = 'results';
   if (/\b(win|wins|won|victories|victory|winner|winners|first)\b/i.test(normInput)) {
     intent = 'wins';
   } else if (/\b(pole|poles|qualifying)\b/i.test(normInput)) {
@@ -261,8 +353,10 @@ export function parseNaturalLanguageQuery(
     intent = 'standings';
   }
 
+  const asksConstructorStandings = /\b(constructor|constructors|team|teams|wcc)\b/i.test(normInput);
+
   // 3. Synthesize parameterized SQL queries based on extracted slots
-  // Case 0: Multi-driver head-to-head comparison (e.g., "1988 Senna vs Prost title battle" or "Compare Hamilton and Verstappen")
+  // Case 0: Multi-driver head-to-head comparison
   if (matchedDrivers.length >= 2) {
     const [dA, dB] = matchedDrivers;
     if (extractedYear === 1988 && new Set([dA.id, dB.id]).has('ayrton-senna') && new Set([dA.id, dB.id]).has('alain-prost')) {
@@ -329,22 +423,10 @@ ORDER BY d.total_race_wins DESC;`;
       compareDrivers: [dA.id, dB.id]
     };
   }
+
   // Case A: Driver + Circuit + Year
   if (matchedDriver && matchedCircuit && extractedYear) {
-    const params: (string | number)[] = [matchedDriver.id, matchedCircuit.id, extractedYear];
-    let positionFilter = '';
-    let metricLabel = 'results';
-    if (intent === 'wins') {
-      positionFilter = ' AND rr.position_number = 1';
-      metricLabel = 'victories';
-    } else if (intent === 'poles') {
-      positionFilter = ' AND rr.grid_position_number = 1';
-      metricLabel = 'pole positions';
-    } else if (intent === 'podiums') {
-      positionFilter = ' AND rr.position_number IN (1, 2, 3)';
-      metricLabel = 'podiums';
-    }
-
+    const { filter: positionFilter, label: metricLabel } = buildPositionClause(intent);
     const sql = `SELECT r.year, r.official_name AS race_name, c.name AS circuit, d.name AS driver,
        rr.grid_position_number AS start_pos, rr.position_number AS finish_pos, rr.points
 FROM race_result rr
@@ -359,7 +441,7 @@ ORDER BY r.date ASC;`;
       title: `${matchedDriver.name} at ${matchedCircuit.name} (${extractedYear})`,
       explanation: `Analyzes race ${metricLabel} for ${matchedDriver.name} at ${matchedCircuit.name} during the ${extractedYear} season.`,
       sql,
-      params,
+      params: [matchedDriver.id, matchedCircuit.id, extractedYear],
       category: 'drivers',
       chartType: 'table'
     };
@@ -367,20 +449,7 @@ ORDER BY r.date ASC;`;
 
   // Case B: Driver + Circuit
   if (matchedDriver && matchedCircuit) {
-    const params: (string | number)[] = [matchedDriver.id, matchedCircuit.id];
-    let positionFilter = '';
-    let metricLabel = 'career appearances';
-    if (intent === 'wins') {
-      positionFilter = ' AND rr.position_number = 1';
-      metricLabel = 'race wins';
-    } else if (intent === 'poles') {
-      positionFilter = ' AND rr.grid_position_number = 1';
-      metricLabel = 'pole positions';
-    } else if (intent === 'podiums') {
-      positionFilter = ' AND rr.position_number IN (1, 2, 3)';
-      metricLabel = 'podium finishes';
-    }
-
+    const { filter: positionFilter, label: metricLabel } = buildPositionClause(intent);
     const sql = `SELECT r.year, r.official_name AS grand_prix,
        rr.grid_position_number AS grid, rr.position_number AS finish, rr.points
 FROM race_result rr
@@ -395,7 +464,7 @@ ORDER BY r.year DESC;`;
       title: `${matchedDriver.name} at ${matchedCircuit.name}`,
       explanation: `Historical record of ${metricLabel} for ${matchedDriver.name} at ${matchedCircuit.name} across all seasons.`,
       sql,
-      params,
+      params: [matchedDriver.id, matchedCircuit.id],
       category: 'circuits',
       chartType: 'table'
     };
@@ -403,43 +472,70 @@ ORDER BY r.year DESC;`;
 
   // Case C: Driver + Year
   if (matchedDriver && extractedYear) {
-    const params: (string | number)[] = [matchedDriver.id, extractedYear];
+    if (intent === 'standings') {
+      const sql = `SELECT sds.year, d.name AS driver, sds.position_number AS championship_pos,
+       sds.points, sds.championship_won
+FROM season_driver_standing sds
+JOIN driver d ON sds.driver_id = d.id
+WHERE sds.driver_id = ? AND sds.year = ?;`;
+
+      return {
+        matched: true,
+        title: `${matchedDriver.name} — ${extractedYear} Championship Standing`,
+        explanation: `Official ${extractedYear} World Drivers Championship position and points total for ${matchedDriver.name}.`,
+        sql,
+        params: [matchedDriver.id, extractedYear],
+        category: 'drivers',
+        chartType: 'table'
+      };
+    }
+
+    const { filter: positionFilter, label: metricLabel } = buildPositionClause(intent);
     const sql = `SELECT r.round, r.official_name AS grand_prix,
        rr.grid_position_number AS start_pos, rr.position_number AS finish_pos,
        rr.points, rr.fastest_lap
 FROM race_result rr
 JOIN race r ON rr.race_id = r.id
 JOIN driver d ON rr.driver_id = d.id
-WHERE rr.driver_id = ? AND r.year = ?
+WHERE rr.driver_id = ? AND r.year = ?${positionFilter}
 ORDER BY r.round ASC;`;
 
     return {
       matched: true,
-      title: `${matchedDriver.name} — ${extractedYear} Season Results`,
-      explanation: `Complete race-by-race breakdown for ${matchedDriver.name} throughout the ${extractedYear} World Championship season.`,
+      title: `${matchedDriver.name} — ${extractedYear} Season ${intent === 'results' ? 'Results' : metricLabel.toUpperCase()}`,
+      explanation: `Race-by-race ${metricLabel} breakdown for ${matchedDriver.name} throughout the ${extractedYear} World Championship season.`,
       sql,
-      params,
+      params: [matchedDriver.id, extractedYear],
       category: 'drivers',
       chartType: 'table'
     };
   }
 
-  // Case C2: Circuit + Year ("Who won Monaco in 2024?")
+  // Case C2: Circuit + Year (respects wins, poles, podiums, results)
   if (matchedCircuit && extractedYear && !matchedDriver) {
+    const effectiveIntent: QueryIntent = intent === 'results' ? 'wins' : intent;
+    const { filter: positionFilter, label: metricLabel } = buildPositionClause(effectiveIntent);
+    const roleLabel =
+      effectiveIntent === 'poles'
+        ? 'Pole Sitter'
+        : effectiveIntent === 'podiums'
+        ? 'Podium Finishers'
+        : 'Grand Prix Winner';
+
     const sql = `SELECT r.year, r.round, r.official_name AS grand_prix,
-       d.name AS winner, co.name AS constructor,
-       rr.grid_position_number AS grid, rr.laps, rr.time
+       d.name AS driver, co.name AS constructor,
+       rr.grid_position_number AS grid, rr.position_number AS finish, rr.laps, rr.time
 FROM race_result rr
 JOIN race r ON rr.race_id = r.id
 JOIN driver d ON rr.driver_id = d.id
 JOIN constructor co ON rr.constructor_id = co.id
-WHERE r.circuit_id = ? AND r.year = ? AND rr.position_number = 1
-ORDER BY r.round ASC;`;
+WHERE r.circuit_id = ? AND r.year = ?${positionFilter}
+ORDER BY r.round ASC, rr.position_display_order ASC;`;
 
     return {
       matched: true,
-      title: `${extractedYear} Grand Prix Winner at ${matchedCircuit.name}`,
-      explanation: `Official race winner and winning constructor at ${matchedCircuit.name} during the ${extractedYear} season.`,
+      title: `${extractedYear} ${roleLabel} at ${matchedCircuit.name}`,
+      explanation: `Official ${metricLabel} classification at ${matchedCircuit.name} during the ${extractedYear} season.`,
       sql,
       params: [matchedCircuit.id, extractedYear],
       category: 'circuits',
@@ -447,21 +543,25 @@ ORDER BY r.round ASC;`;
     };
   }
 
-  // Case C3: Constructor + Decade ("Ferrari wins in the 2000s")
+  // Case C3: Constructor + Decade
   if (matchedConstructor && decadeStart !== null && decadeEnd !== null) {
+    const effectiveIntent: QueryIntent = intent === 'results' || intent === 'standings' ? 'wins' : intent;
+    const { filter: positionFilter, label: metricLabel } = buildPositionClause(effectiveIntent);
+    const metricAlias = effectiveIntent === 'poles' ? 'poles' : effectiveIntent === 'podiums' ? 'podiums' : 'wins';
+
     const sql = `SELECT r.year,
-       COUNT(*) AS wins,
-       COUNT(DISTINCT rr.driver_id) AS winning_drivers
+       COUNT(*) AS ${metricAlias},
+       COUNT(DISTINCT rr.driver_id) AS drivers
 FROM race_result rr
 JOIN race r ON rr.race_id = r.id
-WHERE rr.constructor_id = ? AND r.year BETWEEN ? AND ? AND rr.position_number = 1
+WHERE rr.constructor_id = ? AND r.year BETWEEN ? AND ?${positionFilter}
 GROUP BY r.year
 ORDER BY r.year ASC;`;
 
     return {
       matched: true,
-      title: `${matchedConstructor.name} Wins in the ${decadeStart}s`,
-      explanation: `Year-by-year Grand Prix victories achieved by ${matchedConstructor.name} across ${decadeStart}–${decadeEnd}.`,
+      title: `${matchedConstructor.name} ${metricAlias.toUpperCase()} in the ${decadeStart}s`,
+      explanation: `Year-by-year Grand Prix ${metricLabel} achieved by ${matchedConstructor.name} across ${decadeStart}–${decadeEnd}.`,
       sql,
       params: [matchedConstructor.id, decadeStart, decadeEnd],
       category: 'constructors',
@@ -469,20 +569,39 @@ ORDER BY r.year ASC;`;
     };
   }
 
-  // Case C4: Constructor + Year ("Ferrari in 2024")
+  // Case C4: Constructor + Year
   if (matchedConstructor && extractedYear) {
+    if (intent === 'standings') {
+      const sql = `SELECT scs.year, c.name AS constructor, scs.position_number AS championship_pos,
+       scs.points, scs.championship_won
+FROM season_constructor_standing scs
+JOIN constructor c ON scs.constructor_id = c.id
+WHERE scs.constructor_id = ? AND scs.year = ?;`;
+
+      return {
+        matched: true,
+        title: `${matchedConstructor.name} — ${extractedYear} Constructor Standing`,
+        explanation: `Official ${extractedYear} World Constructors Championship standing for ${matchedConstructor.name}.`,
+        sql,
+        params: [matchedConstructor.id, extractedYear],
+        category: 'constructors',
+        chartType: 'table'
+      };
+    }
+
+    const { filter: positionFilter, label: metricLabel } = buildPositionClause(intent);
     const sql = `SELECT r.round, r.official_name AS grand_prix, d.name AS driver,
        rr.grid_position_number AS grid, rr.position_number AS finish, rr.points
 FROM race_result rr
 JOIN race r ON rr.race_id = r.id
 JOIN driver d ON rr.driver_id = d.id
-WHERE rr.constructor_id = ? AND r.year = ?
+WHERE rr.constructor_id = ? AND r.year = ?${positionFilter}
 ORDER BY r.round ASC, rr.position_display_order ASC;`;
 
     return {
       matched: true,
-      title: `${matchedConstructor.name} — ${extractedYear} Race Results`,
-      explanation: `Complete ${extractedYear} Grand Prix classifications for ${matchedConstructor.name}.`,
+      title: `${matchedConstructor.name} — ${extractedYear} ${metricLabel.toUpperCase()}`,
+      explanation: `${extractedYear} Grand Prix ${metricLabel} for ${matchedConstructor.name}.`,
       sql,
       params: [matchedConstructor.id, extractedYear],
       category: 'constructors',
@@ -492,28 +611,30 @@ ORDER BY r.round ASC, rr.position_display_order ASC;`;
 
   // Case D: Driver Only
   if (matchedDriver) {
-    if (intent === 'wins') {
+    if (intent === 'wins' || intent === 'poles' || intent === 'podiums') {
+      const { filter: positionFilter, label: metricLabel } = buildPositionClause(intent);
       const sql = `SELECT r.year, r.official_name AS grand_prix, c.name AS circuit,
-       rr.grid_position_number AS grid, co.name AS constructor
+       rr.grid_position_number AS grid, rr.position_number AS finish, co.name AS constructor
 FROM race_result rr
 JOIN race r ON rr.race_id = r.id
 JOIN circuit c ON r.circuit_id = c.id
 JOIN driver d ON rr.driver_id = d.id
 JOIN constructor co ON rr.constructor_id = co.id
-WHERE rr.driver_id = ? AND rr.position_number = 1
+WHERE rr.driver_id = ?${positionFilter}
 ORDER BY r.date DESC;`;
 
       return {
         matched: true,
-        title: `${matchedDriver.name} Career Race Wins`,
-        explanation: `Every Formula 1 World Championship Grand Prix victory achieved by ${matchedDriver.name}.`,
+        title: `${matchedDriver.name} Career ${metricLabel.toUpperCase()}`,
+        explanation: `Every Formula 1 World Championship ${metricLabel} entry recorded for ${matchedDriver.name}.`,
         sql,
         params: [matchedDriver.id],
         category: 'drivers',
         chartType: 'table'
       };
-    } else {
-      const sql = `SELECT d.name, co.name AS nationality,
+    }
+
+    const sql = `SELECT d.name, co.name AS nationality,
        d.total_championship_wins AS titles, d.total_race_wins AS wins,
        d.total_podiums AS podiums, d.total_pole_positions AS poles,
        d.total_fastest_laps AS fastest_laps, d.total_race_starts AS starts
@@ -521,20 +642,39 @@ FROM driver d
 LEFT JOIN country co ON d.nationality_country_id = co.id
 WHERE d.id = ?;`;
 
-      return {
-        matched: true,
-        title: `${matchedDriver.name} Career Overview`,
-        explanation: `Official career statistics and World Championship achievements for ${matchedDriver.name}.`,
-        sql,
-        params: [matchedDriver.id],
-        category: 'drivers',
-        chartType: 'table'
-      };
-    }
+    return {
+      matched: true,
+      title: `${matchedDriver.name} Career Overview`,
+      explanation: `Official career statistics and World Championship achievements for ${matchedDriver.name}.`,
+      sql,
+      params: [matchedDriver.id],
+      category: 'drivers',
+      chartType: 'table'
+    };
   }
 
-  // Case E: Season Standings (Year Only or Year + Standings)
+  // Case E: Season Standings (Year Only -> Driver or Constructor Standings)
   if (extractedYear) {
+    if (asksConstructorStandings) {
+      const sql = `SELECT scs.position_number AS pos, c.name AS constructor,
+       scs.points, scs.championship_won
+FROM season_constructor_standing scs
+JOIN constructor c ON scs.constructor_id = c.id
+WHERE scs.year = ?
+ORDER BY scs.position_number ASC
+LIMIT 20;`;
+
+      return {
+        matched: true,
+        title: `${extractedYear} World Constructors Championship Standings`,
+        explanation: `Final official World Constructors Championship classification for the ${extractedYear} Formula 1 season.`,
+        sql,
+        params: [extractedYear],
+        category: 'championships',
+        chartType: 'bar'
+      };
+    }
+
     const sql = `SELECT sds.position_number AS pos, d.name AS driver,
        sds.points, sds.championship_won
 FROM season_driver_standing sds
@@ -556,19 +696,23 @@ LIMIT 20;`;
 
   // Case F: Circuit Only
   if (matchedCircuit) {
-    const sql = `SELECT d.name AS driver, COUNT(*) AS wins
+    const effectiveIntent: QueryIntent = intent === 'poles' || intent === 'podiums' ? intent : 'wins';
+    const { filter: positionFilter, label: metricLabel } = buildPositionClause(effectiveIntent);
+    const metricAlias = effectiveIntent === 'poles' ? 'poles' : effectiveIntent === 'podiums' ? 'podiums' : 'wins';
+
+    const sql = `SELECT d.name AS driver, COUNT(*) AS ${metricAlias}
 FROM race_result rr
 JOIN race r ON rr.race_id = r.id
 JOIN driver d ON rr.driver_id = d.id
-WHERE r.circuit_id = ? AND rr.position_number = 1
+WHERE r.circuit_id = ?${positionFilter}
 GROUP BY d.id, d.name
-ORDER BY wins DESC, d.name ASC
+ORDER BY ${metricAlias} DESC, d.name ASC
 LIMIT 10;`;
 
     return {
       matched: true,
-      title: `All-Time Race Winners at ${matchedCircuit.name}`,
-      explanation: `All-time Grand Prix victory leaders at ${matchedCircuit.name}.`,
+      title: `All-Time ${metricAlias.toUpperCase()} Leaders at ${matchedCircuit.name}`,
+      explanation: `All-time Grand Prix ${metricLabel} leaders at ${matchedCircuit.name}.`,
       sql,
       params: [matchedCircuit.id],
       category: 'circuits',
@@ -578,19 +722,23 @@ LIMIT 10;`;
 
   // Case F2: Decade Only
   if (decadeStart !== null && decadeEnd !== null) {
-    const sql = `SELECT d.name AS driver, COUNT(*) AS wins
+    const effectiveIntent: QueryIntent = intent === 'poles' || intent === 'podiums' ? intent : 'wins';
+    const { filter: positionFilter, label: metricLabel } = buildPositionClause(effectiveIntent);
+    const metricAlias = effectiveIntent === 'poles' ? 'poles' : effectiveIntent === 'podiums' ? 'podiums' : 'wins';
+
+    const sql = `SELECT d.name AS driver, COUNT(*) AS ${metricAlias}
 FROM race_result rr
 JOIN race r ON rr.race_id = r.id
 JOIN driver d ON rr.driver_id = d.id
-WHERE r.year BETWEEN ? AND ? AND rr.position_number = 1
+WHERE r.year BETWEEN ? AND ?${positionFilter}
 GROUP BY d.id, d.name
-ORDER BY wins DESC, d.name ASC
+ORDER BY ${metricAlias} DESC, d.name ASC
 LIMIT 10;`;
 
     return {
       matched: true,
-      title: `Most Grand Prix Wins in the ${decadeStart}s`,
-      explanation: `Leading race winners across the ${decadeStart}–${decadeEnd} Formula 1 decade.`,
+      title: `Most Grand Prix ${metricAlias.toUpperCase()} in the ${decadeStart}s`,
+      explanation: `Leading ${metricLabel} across the ${decadeStart}–${decadeEnd} Formula 1 decade.`,
       sql,
       params: [decadeStart, decadeEnd],
       category: 'drivers',

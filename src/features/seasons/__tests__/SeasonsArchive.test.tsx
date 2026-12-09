@@ -31,17 +31,17 @@ const renderWithRouter = (ui: React.ReactElement, initialEntries = ['/seasons/20
 };
 
 describe('SeasonsArchive Component', () => {
-  it('renders season championship details and timeline selector', () => {
+  it('renders season championship details and timeline selector', async () => {
     renderWithRouter(<SeasonsArchive />);
 
-    expect(screen.getByText(/FIA FORMULA ONE WORLD CHAMPIONSHIP/i)).toBeInTheDocument();
+    expect(await screen.findByText(/FIA FORMULA ONE WORLD CHAMPIONSHIP/i)).toBeInTheDocument();
     expect(screen.getByText(/2020s/i)).toBeInTheDocument();
   });
 
-  it('renders mode switch navigation tabs', () => {
+  it('renders mode switch navigation tabs', async () => {
     renderWithRouter(<SeasonsArchive />);
 
-    expect(screen.getByRole('button', { name: /OVERVIEW/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /OVERVIEW/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /PROGRESSION/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /WHAT-IF/i })).toBeInTheDocument();
   });

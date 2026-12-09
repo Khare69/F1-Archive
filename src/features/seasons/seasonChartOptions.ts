@@ -1,7 +1,7 @@
 import type { ECOption } from '../../components/charts/echartsCore';
 import { F1_CHART_THEME } from '../../components/charts/f1ChartTheme';
-import { getTeamById } from '../../data/dataService';
-import type { RoundStandingsProgression, SeasonRoundClassification } from '../../types/f1';
+import { buildTeamLookupMaps, findTeamInMap, getTeamById } from '../../data/dataService';
+import type { RoundStandingsProgression, SeasonRoundClassification, Team } from '../../types/f1';
 
 export interface DriverProgressionMeta {
   driverId: string;
@@ -22,17 +22,23 @@ const FALLBACK_PALETTE = [
  * Extracts and ranks unique drivers from the season standings progression.
  */
 export function extractSeasonDrivers(
-  standingsProgression: RoundStandingsProgression[]
+  standingsProgression: RoundStandingsProgression[],
+  teams?: Team[]
 ): DriverProgressionMeta[] {
   if (!standingsProgression || standingsProgression.length === 0) return [];
 
   const finalRound = standingsProgression[standingsProgression.length - 1];
   const driverMap = new Map<string, DriverProgressionMeta>();
+  const teamMaps = teams && teams.length > 0 ? buildTeamLookupMaps(teams) : null;
+  const resolveTeam = (constructorId: string) =>
+    teamMaps
+      ? findTeamInMap(constructorId, teamMaps.exactMap, teamMaps.normalizedMap, teamMaps.nameMap)
+      : getTeamById(constructorId);
 
   // Collect final round positions first
   if (finalRound?.standings) {
     for (const d of finalRound.standings) {
-      const team = getTeamById(d.constructorId);
+      const team = resolveTeam(d.constructorId);
       const teamColor = team?.color || FALLBACK_PALETTE[driverMap.size % FALLBACK_PALETTE.length];
       driverMap.set(d.driverId, {
         driverId: d.driverId,
@@ -50,7 +56,7 @@ export function extractSeasonDrivers(
   for (const round of standingsProgression) {
     for (const d of round.standings) {
       if (!driverMap.has(d.driverId)) {
-        const team = getTeamById(d.constructorId);
+        const team = resolveTeam(d.constructorId);
         const teamColor = team?.color || FALLBACK_PALETTE[driverMap.size % FALLBACK_PALETTE.length];
         driverMap.set(d.driverId, {
           driverId: d.driverId,
@@ -81,7 +87,8 @@ export function extractSeasonDrivers(
 export function buildFocusPlusContextSeasonOptions(
   standingsProgression: RoundStandingsProgression[],
   focusedDriverIds: string[] = [],
-  rounds?: SeasonRoundClassification[]
+  rounds?: SeasonRoundClassification[],
+  teams?: Team[]
 ): ECOption {
   if (!standingsProgression || standingsProgression.length === 0) {
     return {
@@ -98,7 +105,7 @@ export function buildFocusPlusContextSeasonOptions(
     };
   }
 
-  const allDrivers = extractSeasonDrivers(standingsProgression);
+  const allDrivers = extractSeasonDrivers(standingsProgression, teams);
 
   // If focusedDriverIds is empty, default to top 3 championship finishers
   const activeFocus =

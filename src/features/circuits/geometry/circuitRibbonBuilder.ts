@@ -84,8 +84,9 @@ export function detectCurvatureKerbs(
     const len2 = Math.hypot(v2x, v2z);
 
     if (len1 > 1e-5 && len2 > 1e-5) {
-      // 2D cross product gives signed turn direction (+ = turn left, - = turn right)
-      const cross2d = v1x * v2z - v1z * v2x;
+      // In Three.js XZ (X right, Y up, Z toward viewer), (v1 x v2) . UP = v1z * v2x - v1x * v2z
+      // (+ = turn left toward -right, - = turn right toward +right)
+      const cross2d = v1z * v2x - v1x * v2z;
       const dot = v1x * v2x + v1z * v2z;
       const angle = Math.atan2(cross2d, dot);
       rawCurvatures[i] = angle;
@@ -101,51 +102,87 @@ export function detectCurvatureKerbs(
     curvatures[i] = (p + c * 2 + next) / 4;
   }
 
-  // 3. Cluster contiguous regions above threshold into kerb segments
+  // 3. Cluster contiguous regions above threshold into kerb segments (wrapping seamlessly across n-1 -> 0)
   const segments: KerbSegment[] = [];
-  let inKerb = false;
-  let startIdx = 0;
-  let maxCurv = 0;
-  let dominantSign = 0;
+  const startOffset = curvatures.findIndex((k) => Math.abs(k) <= curvatureThreshold);
 
-  for (let i = 0; i < n; i++) {
-    const k = curvatures[i] ?? 0;
+  if (startOffset === -1) {
+    let peak = 0;
+    let signSum = 0;
+    for (let i = 0; i < n; i++) {
+      const k = curvatures[i] ?? 0;
+      peak = Math.max(peak, Math.abs(k));
+      signSum += k;
+    }
+    segments.push({
+      startIndex: 0,
+      endIndex: n - 1,
+      side: signSum >= 0 ? 'left' : 'right',
+      peakCurvature: peak,
+    });
+    return segments;
+  }
+
+  let inKerb = false;
+  let startStep = 0;
+  let maxCurv = 0;
+  let activeSign = 0;
+
+  for (let step = 0; step < n; step++) {
+    const idx = (startOffset + step) % n;
+    const k = curvatures[idx] ?? 0;
     const absK = Math.abs(k);
+    const sign = Math.sign(k);
 
     if (absK > curvatureThreshold) {
       if (!inKerb) {
         inKerb = true;
-        startIdx = i;
+        startStep = step;
         maxCurv = absK;
-        dominantSign = Math.sign(k);
+        activeSign = sign;
+      } else if (sign !== 0 && activeSign !== 0 && sign !== activeSign) {
+        // Chicane direction reversal: close previous kerb cluster and start opposite-side cluster
+        const segLen = step - startStep;
+        if (segLen >= 2) {
+          const sIdx = (startOffset + startStep) % n;
+          segments.push({
+            startIndex: sIdx,
+            endIndex: sIdx + segLen - 1,
+            side: activeSign > 0 ? 'left' : 'right',
+            peakCurvature: maxCurv,
+          });
+        }
+        startStep = step;
+        maxCurv = absK;
+        activeSign = sign;
       } else {
         if (absK > maxCurv) {
           maxCurv = absK;
-          dominantSign = Math.sign(k);
+          if (sign !== 0) activeSign = sign;
         }
       }
-    } else {
-      if (inKerb) {
-        const segLen = i - startIdx;
-        if (segLen >= 2) {
-          segments.push({
-            startIndex: startIdx,
-            endIndex: i - 1,
-            side: dominantSign > 0 ? 'left' : 'right',
-            peakCurvature: maxCurv
-          });
-        }
-        inKerb = false;
+    } else if (inKerb) {
+      const segLen = step - startStep;
+      if (segLen >= 2) {
+        const sIdx = (startOffset + startStep) % n;
+        segments.push({
+          startIndex: sIdx,
+          endIndex: sIdx + segLen - 1,
+          side: activeSign > 0 ? 'left' : 'right',
+          peakCurvature: maxCurv,
+        });
       }
+      inKerb = false;
     }
   }
 
-  if (inKerb && n - startIdx >= 2) {
+  if (inKerb && n - startStep >= 2) {
+    const sIdx = (startOffset + startStep) % n;
     segments.push({
-      startIndex: startIdx,
-      endIndex: n - 1,
-      side: dominantSign > 0 ? 'left' : 'right',
-      peakCurvature: maxCurv
+      startIndex: sIdx,
+      endIndex: sIdx + (n - startStep) - 1,
+      side: activeSign > 0 ? 'left' : 'right',
+      peakCurvature: maxCurv,
     });
   }
 
@@ -298,7 +335,7 @@ export function buildCircuitGeometries(
   for (let i = 0; i < n; i++) {
     const t = i / n;
     const P = sampledPoints[i]!;
-    const tangent = curve.getTangent(t).normalize();
+    const tangent = curve.getTangentAt(t).normalize();
 
     // Horizontal right normal
     let right = new THREE.Vector3().crossVectors(tangent, UP).normalize();
@@ -448,8 +485,8 @@ export function buildCircuitGeometries(
       const t1 = idx / n;
       const t2 = nextIdx / n;
 
-      const right1 = new THREE.Vector3().crossVectors(curve.getTangent(t1).normalize(), UP).normalize();
-      const right2 = new THREE.Vector3().crossVectors(curve.getTangent(t2).normalize(), UP).normalize();
+      const right1 = new THREE.Vector3().crossVectors(curve.getTangentAt(t1).normalize(), UP).normalize();
+      const right2 = new THREE.Vector3().crossVectors(curve.getTangentAt(t2).normalize(), UP).normalize();
 
       // If turning left, inside apex is on the left; if right, inside is on the right
       const sideDir1 = seg.side === 'left' ? -1 : 1;
@@ -467,8 +504,8 @@ export function buildCircuitGeometries(
       K1.y += 0.008;
       K2.y += 0.008;
 
-      // Alternate red and white every 2 steps
-      const isRed = Math.floor(i / 2) % 2 === 0;
+      // Alternate red and white every 2 steps relative to kerb start
+      const isRed = Math.floor((i - seg.startIndex) / 2) % 2 === 0;
       const posArr = isRed ? kerbRedPositions : kerbWhitePositions;
       const idxArr = isRed ? kerbRedIndices : kerbWhiteIndices;
 
@@ -536,4 +573,18 @@ export function buildCircuitGeometries(
     kerbSegments,
     maxScaledHeight
   };
+}
+
+/**
+ * Disposes all GPU BufferGeometries produced by buildCircuitGeometries.
+ */
+export function disposeCircuitGeometries(geometries: BuiltCircuitGeometries): void {
+  geometries.ribbonGeometry.dispose();
+  geometries.leftBorderGeometry.dispose();
+  geometries.rightBorderGeometry.dispose();
+  geometries.curtainGeometry.dispose();
+  geometries.dropLinesGeometry.dispose();
+  geometries.groundShadowGeometry.dispose();
+  geometries.kerbRedGeometry.dispose();
+  geometries.kerbWhiteGeometry.dispose();
 }

@@ -1,12 +1,61 @@
 /**
  * F1 // ARCHIVE — SQLite Client Interface
- * Coordinates Web Worker execution (Tier 1 SQLite-WASM), 3-second query timeout,
- * and optional Tier 2 FastAPI microservice routing.
+ * Coordinates Web Worker execution (SQLite-WASM) with separate cold-start
+ * initialization timeout (15s) and per-query execution cap (3s).
  */
 
-import type { EntityIndex, HistorianQueryResult, QuerySource } from './types';
+import type { EntityIndex, HistorianQueryResult } from './types';
 import type { WorkerInMessage, WorkerOutMessage } from './sqliteWorker';
 import { DEFAULT_ENTITY_INDEX } from './nlParser';
+import { resolveDataUrl } from '../../services/archiveDataClient';
+
+const COLD_START_TIMEOUT_MS = 15000;
+const QUERY_TIMEOUT_MS = 3000;
+
+function normalizeEntityKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function mergeAliasList<T extends { id: string; name: string; aliases?: string[] }>(
+  workerList: T[],
+  curatedList: T[]
+): T[] {
+  const curatedById = new Map<string, T>();
+  const curatedByName = new Map<string, T>();
+
+  for (const item of curatedList) {
+    curatedById.set(item.id.toLowerCase(), item);
+    curatedByName.set(normalizeEntityKey(item.name), item);
+    for (const alias of item.aliases || []) {
+      curatedByName.set(normalizeEntityKey(alias), item);
+    }
+  }
+
+  return workerList.map((entity) => {
+    const match =
+      curatedById.get(entity.id.toLowerCase()) ||
+      curatedByName.get(normalizeEntityKey(entity.name)) ||
+      curatedByName.get(normalizeEntityKey(entity.id));
+    if (!match) return entity;
+
+    const merged = Array.from(
+      new Set([...(entity.aliases || []), ...(match.aliases || []), entity.id])
+    );
+    return { ...entity, aliases: merged };
+  });
+}
+
+export function mergeCuratedEntityAliases(workerEntities: EntityIndex): EntityIndex {
+  return {
+    drivers: mergeAliasList(workerEntities.drivers, DEFAULT_ENTITY_INDEX.drivers),
+    constructors: mergeAliasList(workerEntities.constructors, DEFAULT_ENTITY_INDEX.constructors),
+    circuits: mergeAliasList(workerEntities.circuits, DEFAULT_ENTITY_INDEX.circuits),
+  };
+}
 
 interface NodeSqliteBridge {
   init: () => Promise<void>;
@@ -19,13 +68,17 @@ interface NodeSqliteBridge {
 }
 
 export interface SqlQueryOptions {
-  mode?: 'sqlite_wasm' | 'tier2_backend';
   maxRows?: number;
   naturalPrompt?: string;
 }
 
 class SqlClient {
   private worker: Worker | null = null;
+  private readyPromise: Promise<void> | null = null;
+  private resolveReady: (() => void) | null = null;
+  private rejectReady: ((err: Error) => void) | null = null;
+  private readyTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  private isReady = false;
   private pendingRequests = new Map<
     string,
     {
@@ -55,12 +108,51 @@ class SqlClient {
 
   private getWorker(): Worker {
     if (!this.worker) {
+      this.isReady = false;
       this.worker = new Worker(new URL('./sqliteWorker.ts', import.meta.url), {
         type: 'module'
       });
 
+      this.readyPromise = new Promise<void>((resolve, reject) => {
+        this.resolveReady = resolve;
+        this.rejectReady = reject;
+        this.readyTimeoutId = setTimeout(() => {
+          const timeoutErr = new Error(
+            `SQLite-WASM cold-start initialization timed out (exceeded ${COLD_START_TIMEOUT_MS / 1000}s).`
+          );
+          this.terminateWorker(timeoutErr.message);
+        }, COLD_START_TIMEOUT_MS);
+      });
+
       this.worker.onmessage = (event: MessageEvent<WorkerOutMessage>) => {
         const msg = event.data;
+
+        if (msg.type === 'READY') {
+          if (this.readyTimeoutId) {
+            clearTimeout(this.readyTimeoutId);
+            this.readyTimeoutId = null;
+          }
+          this.isReady = true;
+          this.resolveReady?.();
+          this.resolveReady = null;
+          this.rejectReady = null;
+          return;
+        }
+
+        if (msg.type === 'ERROR' && (msg.requestId === 'init' || !this.isReady)) {
+          const initError = new Error(msg.error || 'SQLite-WASM worker initialization failed.');
+          if ('requestId' in msg && msg.requestId) {
+            const pending = this.pendingRequests.get(msg.requestId);
+            if (pending) {
+              clearTimeout(pending.timeoutId);
+              this.pendingRequests.delete(msg.requestId);
+              pending.reject(initError);
+            }
+          }
+          this.terminateWorker(initError.message);
+          return;
+        }
+
         if ('requestId' in msg && msg.requestId) {
           const pending = this.pendingRequests.get(msg.requestId);
           if (pending) {
@@ -80,13 +172,34 @@ class SqlClient {
         this.terminateWorker('Web Worker encountered an unexpected error.');
       };
 
-      // Trigger eager initialization
-      this.worker.postMessage({ type: 'INIT', dbUrl: '/data/f1db-browser.sqlite' } satisfies WorkerInMessage);
+      // Trigger eager initialization with cache-busted ?v= URL when available
+      const dbUrl = resolveDataUrl('/data/f1db-browser.sqlite', { versioned: true });
+      this.worker.postMessage({ type: 'INIT', dbUrl } satisfies WorkerInMessage);
     }
     return this.worker;
   }
 
+  private async ensureWorkerReady(): Promise<Worker> {
+    const worker = this.getWorker();
+    if (!this.isReady && this.readyPromise) {
+      await this.readyPromise;
+    }
+    return worker;
+  }
+
   private terminateWorker(reason: string) {
+    if (this.readyTimeoutId) {
+      clearTimeout(this.readyTimeoutId);
+      this.readyTimeoutId = null;
+    }
+    this.isReady = false;
+    if (this.rejectReady) {
+      this.rejectReady(new Error(reason));
+    }
+    this.resolveReady = null;
+    this.rejectReady = null;
+    this.readyPromise = null;
+
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;
@@ -98,12 +211,19 @@ class SqlClient {
     this.pendingRequests.clear();
   }
 
+  public resetForNewVersion(): void {
+    this.cachedEntities = null;
+    if (this.worker || this.readyPromise || this.isReady) {
+      this.terminateWorker('Archive dataset updated; reloading SQLite database.');
+    }
+  }
+
   public async initDatabase(): Promise<void> {
     if (this.isNodeEnv()) {
       await this.initNodeEnvironment();
       return;
     }
-    this.getWorker();
+    await this.ensureWorkerReady();
   }
 
   public async executeQuery(
@@ -111,27 +231,15 @@ class SqlClient {
     params: (string | number)[] = [],
     options: SqlQueryOptions = {}
   ): Promise<HistorianQueryResult> {
-    const { mode = 'sqlite_wasm', maxRows = 200, naturalPrompt } = options;
-
-    // Optional Tier-2 Backend Execution
-    if (mode === 'tier2_backend') {
-      const backendUrl = import.meta.env?.VITE_HISTORIAN_API_URL;
-      if (backendUrl) {
-        try {
-          return await this.executeTier2Query(backendUrl, sql, naturalPrompt, maxRows);
-        } catch (err) {
-          console.warn('[SqlClient] Tier 2 backend failed, falling back to SQLite-WASM:', err);
-        }
-      }
-    }
+    const { maxRows = 200, naturalPrompt } = options;
 
     // Direct in-process execution in Node / Vitest environment (Strictly unmocked)
     if (this.isNodeEnv()) {
       return this.executeNodeQuery(sql, params, maxRows, naturalPrompt);
     }
 
-    // Web Worker Execution with 3,000 ms execution cap
-    const worker = this.getWorker();
+    // Await cold-start database download/deserialization before starting the 3,000 ms query timer
+    const worker = await this.ensureWorkerReady();
     const requestId = `req_${++this.requestCounter}_${Date.now()}`;
 
     return new Promise<HistorianQueryResult>((resolve, reject) => {
@@ -139,7 +247,7 @@ class SqlClient {
         this.pendingRequests.delete(requestId);
         this.terminateWorker('Query execution timed out (exceeded 3,000 ms execution cap).');
         reject(new Error('Query execution timed out (exceeded 3,000 ms execution cap).'));
-      }, 3000);
+      }, QUERY_TIMEOUT_MS);
 
       this.pendingRequests.set(requestId, {
         resolve: (msg) => {
@@ -185,54 +293,6 @@ class SqlClient {
     return this.getNodeBridge().execute(sql, params, maxRows, naturalPrompt);
   }
 
-  private async executeTier2Query(
-    backendUrl: string,
-    sql: string,
-    naturalPrompt?: string,
-    maxRows: number = 200
-  ): Promise<HistorianQueryResult> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-
-    try {
-      const response = await fetch(`${backendUrl}/query`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
-        body: JSON.stringify({
-          query: sql,
-          natural_prompt: naturalPrompt,
-          max_rows: maxRows
-        }),
-        signal: controller.signal
-      });
-
-      if (!response.ok) {
-        const errJson = await response.json().catch(() => ({}));
-        throw new Error(errJson.detail || `Backend returned HTTP ${response.status}`);
-      }
-
-      const data = await response.json();
-      return {
-        status: 'ok',
-        queryTitle: naturalPrompt || 'Backend SQL Query',
-        explanation: 'Executed via FastAPI microservice over F1DB SQLite.',
-        sql,
-        columns: data.columns,
-        rows: data.rows,
-        rowCount: data.rowCount,
-        executionTimeMs: data.executionTimeMs,
-        source: 'tier2_backend' as QuerySource,
-        chartType: 'table',
-        truncated: data.truncated
-      };
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  }
-
   public async getEntityIndex(): Promise<EntityIndex> {
     if (this.cachedEntities) {
       return this.cachedEntities;
@@ -243,22 +303,22 @@ class SqlClient {
       return this.cachedEntities;
     }
 
-    const worker = this.getWorker();
-    const requestId = `ent_${++this.requestCounter}_${Date.now()}`;
-
     try {
-      const entities = await new Promise<EntityIndex>((resolve, reject) => {
+      const worker = await this.ensureWorkerReady();
+      const requestId = `ent_${++this.requestCounter}_${Date.now()}`;
+
+      const entities = await new Promise<EntityIndex | null>((resolve, reject) => {
         const timeoutId = setTimeout(() => {
           this.pendingRequests.delete(requestId);
-          resolve(DEFAULT_ENTITY_INDEX);
-        }, 2000);
+          resolve(null);
+        }, QUERY_TIMEOUT_MS);
 
         this.pendingRequests.set(requestId, {
           resolve: (msg) => {
             if (msg.type === 'ENTITIES_RESULT') {
-              resolve(msg.entities);
+              resolve(mergeCuratedEntityAliases(msg.entities));
             } else {
-              resolve(DEFAULT_ENTITY_INDEX);
+              resolve(null);
             }
           },
           reject,
@@ -268,8 +328,11 @@ class SqlClient {
         worker.postMessage({ type: 'ENTITIES', requestId } satisfies WorkerInMessage);
       });
 
-      this.cachedEntities = entities;
-      return entities;
+      if (entities) {
+        this.cachedEntities = entities;
+        return entities;
+      }
+      return DEFAULT_ENTITY_INDEX;
     } catch {
       return DEFAULT_ENTITY_INDEX;
     }

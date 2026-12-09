@@ -3,97 +3,29 @@ import type {
   LiveDriverStanding,
   LiveConstructorStanding,
   RaceScheduleRound,
-  QueryMetadata
+  QueryMetadata,
+  SeasonClassificationFile,
+  Season,
+  Circuit
 } from '../types/f1';
-import { safeStorage } from '../utils/safeStorage';
+import { HISTORICAL_BEST_N } from '../features/analytics/whatIfScoring';
 import { fetchValidatedJson } from './httpClient';
 import {
   JolpicaDriverStandingsEnvelopeSchema,
   JolpicaConstructorStandingsEnvelopeSchema,
   JolpicaRaceScheduleEnvelopeSchema
 } from './liveApiSchemas';
+import { resolveDataUrl } from '../services/archiveDataClient';
 
 const JOLPICA_BASE_URL = 'https://api.jolpi.ca/ergast/f1';
-const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours TTL
+const QUERY_STALE_TIME_MS = 5 * 60 * 1000; // 5 minutes
+const QUERY_GC_TIME_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-interface CacheEntry<T> {
-  timestamp: number;
-  data: T;
-}
-
-// In-memory runtime cache
-const memoryCache: Record<string, CacheEntry<unknown>> = {};
-
+/**
+ * Retained as a no-op export for callers/tests; caching is delegated to TanStack Query.
+ */
 export function clearApiCache(): void {
-  for (const k of Object.keys(memoryCache)) {
-    delete memoryCache[k];
-  }
-}
-
-function getFromCache<T>(key: string): { data: T; timestamp: number } | null {
-  // Check memory cache
-  const mem = memoryCache[key] as CacheEntry<T> | undefined;
-  if (mem && Date.now() - mem.timestamp < CACHE_TTL_MS) {
-    return { data: mem.data, timestamp: mem.timestamp };
-  }
-
-  // Check safeStorage
-  try {
-    const raw = safeStorage.getItem(`f1_cache_${key}`);
-    if (raw) {
-      const parsed: CacheEntry<T> = JSON.parse(raw);
-      if (Date.now() - parsed.timestamp < CACHE_TTL_MS) {
-        memoryCache[key] = parsed;
-        return { data: parsed.data, timestamp: parsed.timestamp };
-      }
-    }
-  } catch {
-    // safeStorage unavailable or invalid JSON
-  }
-
-  return null;
-}
-
-function saveToCache<T>(key: string, data: T): void {
-  const entry: CacheEntry<T> = {
-    timestamp: Date.now(),
-    data
-  };
-  memoryCache[key] = entry;
-
-  try {
-    safeStorage.setItem(`f1_cache_${key}`, JSON.stringify(entry));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-// Fetch helper with timeout and AbortSignal forwarding
-async function fetchWithTimeout(url: string, signal?: AbortSignal, timeoutMs = 6000): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-  if (signal) {
-    if (signal.aborted) {
-      clearTimeout(timeoutId);
-      controller.abort();
-    } else {
-      signal.addEventListener('abort', () => {
-        clearTimeout(timeoutId);
-        controller.abort();
-      }, { once: true });
-    }
-  }
-
-  try {
-    // Note: Do NOT set custom User-Agent in browser fetch() calls to avoid CORS preflight failures
-    const response = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeoutId);
-    return response;
-  } catch (err) {
-    clearTimeout(timeoutId);
-    throw err;
-  }
+  // Intentionally empty: TanStack Query manages query freshness and invalidation.
 }
 
 export interface DriverStandingsPayload {
@@ -117,6 +49,256 @@ export type DriverStandingsResponse = QueryMetadata<DriverStandingsPayload>;
 export type ConstructorStandingsResponse = QueryMetadata<ConstructorStandingsPayload>;
 export type RaceScheduleResponse = QueryMetadata<RaceSchedulePayload>;
 
+async function resolveArchiveYear(
+  requestedYear: string,
+  apiSeasonHint?: string | null,
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (/^\d{4}$/.test(requestedYear)) {
+    return requestedYear;
+  }
+
+  if (requestedYear !== 'current') {
+    if (apiSeasonHint && /^\d{4}$/.test(apiSeasonHint)) {
+      return apiSeasonHint;
+    }
+    return null;
+  }
+
+  try {
+    const res = await fetch(resolveDataUrl('/data/index/seasons.json'), { signal });
+    if (res.ok) {
+      const seasons = (await res.json()) as Season[];
+      if (Array.isArray(seasons) && seasons.length > 0) {
+        const sorted = [...seasons].sort((a, b) => b.year - a.year);
+        return String(sorted[0].year);
+      }
+    }
+  } catch {
+    // Ignore and fall back to hint if provided
+  }
+
+  if (apiSeasonHint && /^\d{4}$/.test(apiSeasonHint)) {
+    return apiSeasonHint;
+  }
+  return String(new Date().getUTCFullYear());
+}
+
+async function loadArchiveSeasonFile(
+  requestedYear: string,
+  apiSeasonHint?: string | null,
+  signal?: AbortSignal
+): Promise<SeasonClassificationFile | null> {
+  const targetYear = await resolveArchiveYear(requestedYear, apiSeasonHint, signal);
+  if (!targetYear) return null;
+
+  try {
+    const res = await fetch(resolveDataUrl(`/data/seasons/${targetYear}.json`), { signal });
+    if (!res.ok) return null;
+    return (await res.json()) as SeasonClassificationFile;
+  } catch {
+    return null;
+  }
+}
+
+async function loadCircuitsLookup(signal?: AbortSignal): Promise<Map<string, Circuit>> {
+  const map = new Map<string, Circuit>();
+  try {
+    const res = await fetch(resolveDataUrl('/data/index/circuits.json'), { signal });
+    if (!res.ok) return map;
+    const circuits = (await res.json()) as Circuit[];
+    for (const c of circuits) {
+      map.set(c.id.toLowerCase(), c);
+    }
+  } catch {
+    // Non-fatal; schedule falls back to round circuitId
+  }
+  return map;
+}
+
+function deriveDriverStandingsFromSeason(seasonFile: SeasonClassificationFile): {
+  standings: LiveDriverStanding[];
+  lastCompletedRound: number;
+} {
+  const bestN = HISTORICAL_BEST_N[seasonFile.year];
+  const drivers = new Map<
+    string,
+    {
+      driverId: string;
+      driverName: string;
+      driverCode: string;
+      constructorId: string;
+      constructorName: string;
+      raceScores: number[];
+      sprintPoints: number;
+      wins: number;
+    }
+  >();
+
+  let lastCompletedRound = 0;
+
+  for (const round of seasonFile.rounds) {
+    if (round.isCancelled) continue;
+    if (round.results.length > 0 && round.round > lastCompletedRound) {
+      lastCompletedRound = round.round;
+    }
+
+    for (const res of round.results) {
+      let acc = drivers.get(res.driverId);
+      if (!acc) {
+        acc = {
+          driverId: res.driverId,
+          driverName: res.driverName,
+          driverCode: res.driverCode || res.driverId.slice(0, 3).toUpperCase(),
+          constructorId: res.constructorId,
+          constructorName: res.constructorName || res.constructorId,
+          raceScores: [],
+          sprintPoints: 0,
+          wins: 0
+        };
+        drivers.set(res.driverId, acc);
+      }
+      acc.raceScores.push(res.points);
+      if (res.finishPosition === 1) acc.wins += 1;
+      if (res.constructorId) {
+        acc.constructorId = res.constructorId;
+        acc.constructorName = res.constructorName || res.constructorId;
+      }
+    }
+
+    if (round.hasSprint && round.sprintResults) {
+      for (const sres of round.sprintResults) {
+        let acc = drivers.get(sres.driverId);
+        if (!acc) {
+          acc = {
+            driverId: sres.driverId,
+            driverName: sres.driverName,
+            driverCode: sres.driverCode || sres.driverId.slice(0, 3).toUpperCase(),
+            constructorId: sres.constructorId,
+            constructorName: sres.constructorName || sres.constructorId,
+            raceScores: [],
+            sprintPoints: 0,
+            wins: 0
+          };
+          drivers.set(sres.driverId, acc);
+        }
+        acc.sprintPoints += sres.points;
+      }
+    }
+  }
+
+  const list: LiveDriverStanding[] = Array.from(drivers.values())
+    .map((d) => {
+      let racePts = d.raceScores.reduce((sum, p) => sum + p, 0);
+      if (bestN && bestN > 0 && d.raceScores.length > bestN) {
+        racePts = [...d.raceScores]
+          .sort((a, b) => b - a)
+          .slice(0, bestN)
+          .reduce((sum, p) => sum + p, 0);
+      }
+      const totalPts = Math.round((racePts + d.sprintPoints) * 100) / 100;
+      return {
+        position: 0,
+        points: totalPts,
+        wins: d.wins,
+        driverId: d.driverId,
+        driverName: d.driverName,
+        driverCode: d.driverCode,
+        permanentNumber: '',
+        nationality: '',
+        constructorId: d.constructorId,
+        constructorName: d.constructorName
+      };
+    })
+    .sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points;
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      return a.driverName.localeCompare(b.driverName);
+    });
+
+  list.forEach((d, idx) => {
+    d.position = idx + 1;
+  });
+
+  return { standings: list, lastCompletedRound };
+}
+
+function deriveConstructorStandingsFromSeason(seasonFile: SeasonClassificationFile): {
+  standings: LiveConstructorStanding[];
+  lastCompletedRound: number;
+} {
+  const constructors = new Map<
+    string,
+    {
+      constructorId: string;
+      constructorName: string;
+      points: number;
+      wins: number;
+    }
+  >();
+
+  let lastCompletedRound = 0;
+
+  for (const round of seasonFile.rounds) {
+    if (round.isCancelled) continue;
+    if (round.results.length > 0 && round.round > lastCompletedRound) {
+      lastCompletedRound = round.round;
+    }
+
+    for (const res of round.results) {
+      let acc = constructors.get(res.constructorId);
+      if (!acc) {
+        acc = {
+          constructorId: res.constructorId,
+          constructorName: res.constructorName || res.constructorId,
+          points: 0,
+          wins: 0
+        };
+        constructors.set(res.constructorId, acc);
+      }
+      acc.points += res.points;
+      if (res.finishPosition === 1) acc.wins += 1;
+    }
+
+    if (round.hasSprint && round.sprintResults) {
+      for (const sres of round.sprintResults) {
+        let acc = constructors.get(sres.constructorId);
+        if (!acc) {
+          acc = {
+            constructorId: sres.constructorId,
+            constructorName: sres.constructorName || sres.constructorId,
+            points: 0,
+            wins: 0
+          };
+          constructors.set(sres.constructorId, acc);
+        }
+        acc.points += sres.points;
+      }
+    }
+  }
+
+  const list: LiveConstructorStanding[] = Array.from(constructors.values())
+    .map((c) => ({
+      position: 0,
+      points: Math.round(c.points * 100) / 100,
+      wins: c.wins,
+      constructorId: c.constructorId,
+      constructorName: c.constructorName,
+      nationality: ''
+    }))
+    .sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points;
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      return a.constructorName.localeCompare(b.constructorName);
+    });
+
+  list.forEach((c, idx) => {
+    c.position = idx + 1;
+  });
+
+  return { standings: list, lastCompletedRound };
+}
+
 /**
  * Fetch Live Drivers Championship Standings
  */
@@ -124,16 +306,6 @@ export async function fetchDriverStandings(
   year = 'current',
   signal?: AbortSignal
 ): Promise<DriverStandingsResponse> {
-  const cacheKey = `driver_standings_${year}`;
-  const cached = getFromCache<DriverStandingsPayload>(cacheKey);
-  if (cached) {
-    return {
-      data: cached.data,
-      source: 'cached',
-      updatedAt: cached.timestamp
-    };
-  }
-
   try {
     const json = await fetchValidatedJson(
       `${JOLPICA_BASE_URL}/${year}/driverStandings.json?limit=30`,
@@ -145,16 +317,33 @@ export async function fetchDriverStandings(
     const total = parseInt(json.MRData?.total || '0', 10);
     const rawStandings = list?.DriverStandings || [];
 
-    // Handle future rounds or empty data with total: "0"
     if (total === 0 || rawStandings.length === 0) {
+      const apiSeason = list?.season || json.MRData?.StandingsTable?.season;
+      const archiveSeason = await loadArchiveSeasonFile(year, apiSeason, signal);
+      if (archiveSeason) {
+        const derived = deriveDriverStandingsFromSeason(archiveSeason);
+        if (derived.standings.length > 0) {
+          return {
+            data: {
+              standings: derived.standings,
+              season: String(archiveSeason.year),
+              round: derived.lastCompletedRound > 0 ? String(derived.lastCompletedRound) : 'Pre-Season'
+            },
+            source: 'fallback',
+            updatedAt: Date.now()
+          };
+        }
+      }
+
       return {
         data: {
-          standings: getFallbackDriverStandings(),
-          season: list?.season || (year === 'current' ? '2026' : year),
-          round: 'Pre-Season'
+          standings: [],
+          season: apiSeason || (year === 'current' ? String(new Date().getUTCFullYear()) : year),
+          round: 'Offline'
         },
-        source: 'fallback',
-        updatedAt: Date.now()
+        source: 'offline',
+        updatedAt: Date.now(),
+        error: 'Live standings empty and no matching archive snapshot available.'
       };
     }
 
@@ -175,29 +364,45 @@ export async function fetchDriverStandings(
       };
     });
 
-    const payload: DriverStandingsPayload = {
-      standings,
-      season: list?.season || year,
-      round: list?.round || '1'
-    };
-
-    saveToCache(cacheKey, payload);
     return {
-      data: payload,
+      data: {
+        standings,
+        season: list?.season || year,
+        round: list?.round || '1'
+      },
       source: 'live',
       updatedAt: Date.now()
     };
   } catch (err) {
-    console.warn('Jolpica API Driver Standings fetch failed, using curated fallback:', err);
+    console.warn('Jolpica API Driver Standings fetch failed, attempting F1DB archive fallback:', err);
+    const archiveSeason = await loadArchiveSeasonFile(year, null, signal);
+    const errorMsg = err instanceof Error ? err.message : 'Network error';
+
+    if (archiveSeason) {
+      const derived = deriveDriverStandingsFromSeason(archiveSeason);
+      if (derived.standings.length > 0) {
+        return {
+          data: {
+            standings: derived.standings,
+            season: String(archiveSeason.year),
+            round: derived.lastCompletedRound > 0 ? String(derived.lastCompletedRound) : 'Archive'
+          },
+          source: 'fallback',
+          updatedAt: Date.now(),
+          error: errorMsg
+        };
+      }
+    }
+
     return {
       data: {
-        standings: getFallbackDriverStandings(),
-        season: year === 'current' ? '2026' : year,
-        round: 'Official Vault'
+        standings: [],
+        season: year === 'current' ? String(new Date().getUTCFullYear()) : year,
+        round: 'Offline'
       },
-      source: 'fallback',
+      source: 'offline',
       updatedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Network error'
+      error: errorMsg
     };
   }
 }
@@ -209,16 +414,6 @@ export async function fetchConstructorStandings(
   year = 'current',
   signal?: AbortSignal
 ): Promise<ConstructorStandingsResponse> {
-  const cacheKey = `constructor_standings_${year}`;
-  const cached = getFromCache<ConstructorStandingsPayload>(cacheKey);
-  if (cached) {
-    return {
-      data: cached.data,
-      source: 'cached',
-      updatedAt: cached.timestamp
-    };
-  }
-
   try {
     const json = await fetchValidatedJson(
       `${JOLPICA_BASE_URL}/${year}/constructorStandings.json?limit=20`,
@@ -231,14 +426,32 @@ export async function fetchConstructorStandings(
     const rawStandings = list?.ConstructorStandings || [];
 
     if (total === 0 || rawStandings.length === 0) {
+      const apiSeason = list?.season || json.MRData?.StandingsTable?.season;
+      const archiveSeason = await loadArchiveSeasonFile(year, apiSeason, signal);
+      if (archiveSeason) {
+        const derived = deriveConstructorStandingsFromSeason(archiveSeason);
+        if (derived.standings.length > 0) {
+          return {
+            data: {
+              standings: derived.standings,
+              season: String(archiveSeason.year),
+              round: derived.lastCompletedRound > 0 ? String(derived.lastCompletedRound) : 'Pre-Season'
+            },
+            source: 'fallback',
+            updatedAt: Date.now()
+          };
+        }
+      }
+
       return {
         data: {
-          standings: getFallbackConstructorStandings(),
-          season: list?.season || (year === 'current' ? '2026' : year),
-          round: 'Pre-Season'
+          standings: [],
+          season: apiSeason || (year === 'current' ? String(new Date().getUTCFullYear()) : year),
+          round: 'Offline'
         },
-        source: 'fallback',
-        updatedAt: Date.now()
+        source: 'offline',
+        updatedAt: Date.now(),
+        error: 'Live constructor standings empty and no matching archive snapshot available.'
       };
     }
 
@@ -254,29 +467,45 @@ export async function fetchConstructorStandings(
       };
     });
 
-    const payload: ConstructorStandingsPayload = {
-      standings,
-      season: list?.season || year,
-      round: list?.round || '1'
-    };
-
-    saveToCache(cacheKey, payload);
     return {
-      data: payload,
+      data: {
+        standings,
+        season: list?.season || year,
+        round: list?.round || '1'
+      },
       source: 'live',
       updatedAt: Date.now()
     };
   } catch (err) {
-    console.warn('Jolpica API Constructor Standings fetch failed, using curated fallback:', err);
+    console.warn('Jolpica API Constructor Standings fetch failed, attempting F1DB archive fallback:', err);
+    const archiveSeason = await loadArchiveSeasonFile(year, null, signal);
+    const errorMsg = err instanceof Error ? err.message : 'Network error';
+
+    if (archiveSeason) {
+      const derived = deriveConstructorStandingsFromSeason(archiveSeason);
+      if (derived.standings.length > 0) {
+        return {
+          data: {
+            standings: derived.standings,
+            season: String(archiveSeason.year),
+            round: derived.lastCompletedRound > 0 ? String(derived.lastCompletedRound) : 'Archive'
+          },
+          source: 'fallback',
+          updatedAt: Date.now(),
+          error: errorMsg
+        };
+      }
+    }
+
     return {
       data: {
-        standings: getFallbackConstructorStandings(),
-        season: year === 'current' ? '2026' : year,
-        round: 'Official Vault'
+        standings: [],
+        season: year === 'current' ? String(new Date().getUTCFullYear()) : year,
+        round: 'Offline'
       },
-      source: 'fallback',
+      source: 'offline',
       updatedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Network error'
+      error: errorMsg
     };
   }
 }
@@ -288,16 +517,6 @@ export async function fetchSeasonSchedule(
   year = 'current',
   signal?: AbortSignal
 ): Promise<RaceScheduleResponse> {
-  const cacheKey = `schedule_${year}`;
-  const cached = getFromCache<RaceSchedulePayload>(cacheKey);
-  if (cached) {
-    return {
-      data: cached.data,
-      source: 'cached',
-      updatedAt: cached.timestamp
-    };
-  }
-
   try {
     const json = await fetchValidatedJson(
       `${JOLPICA_BASE_URL}/${year}.json`,
@@ -309,13 +528,39 @@ export async function fetchSeasonSchedule(
     const total = parseInt(json.MRData?.total || '0', 10);
 
     if (total === 0 || rawRaces.length === 0) {
+      const apiSeason = json.MRData?.RaceTable?.season;
+      const archiveSeason = await loadArchiveSeasonFile(year, apiSeason, signal);
+      if (archiveSeason && archiveSeason.rounds.length > 0) {
+        const circuitsMap = await loadCircuitsLookup(signal);
+        const races: RaceScheduleRound[] = archiveSeason.rounds.map((r) => {
+          const circuit = circuitsMap.get(r.circuitId.toLowerCase());
+          return {
+            round: r.round,
+            raceName: r.name,
+            circuitName: circuit?.name || r.circuitId,
+            locality: circuit?.city || '',
+            country: circuit?.country || '',
+            date: r.date,
+          };
+        });
+        return {
+          data: {
+            races,
+            season: String(archiveSeason.year)
+          },
+          source: 'fallback',
+          updatedAt: Date.now()
+        };
+      }
+
       return {
         data: {
-          races: getFallbackRaceSchedule(),
-          season: json.MRData?.RaceTable?.season || (year === 'current' ? '2026' : year)
+          races: [],
+          season: apiSeason || (year === 'current' ? String(new Date().getUTCFullYear()) : year)
         },
-        source: 'fallback',
-        updatedAt: Date.now()
+        source: 'offline',
+        updatedAt: Date.now(),
+        error: 'Live race schedule empty and no matching archive snapshot available.'
       };
     }
 
@@ -334,27 +579,51 @@ export async function fetchSeasonSchedule(
       };
     });
 
-    const payload: RaceSchedulePayload = {
-      races,
-      season: json.MRData?.RaceTable?.season || year
-    };
-
-    saveToCache(cacheKey, payload);
     return {
-      data: payload,
+      data: {
+        races,
+        season: json.MRData?.RaceTable?.season || year
+      },
       source: 'live',
       updatedAt: Date.now()
     };
   } catch (err) {
-    console.warn('Jolpica API Schedule fetch failed, using curated fallback:', err);
+    console.warn('Jolpica API Schedule fetch failed, attempting F1DB archive fallback:', err);
+    const archiveSeason = await loadArchiveSeasonFile(year, null, signal);
+    const errorMsg = err instanceof Error ? err.message : 'Network error';
+
+    if (archiveSeason && archiveSeason.rounds.length > 0) {
+      const circuitsMap = await loadCircuitsLookup(signal);
+      const races: RaceScheduleRound[] = archiveSeason.rounds.map((r) => {
+        const circuit = circuitsMap.get(r.circuitId.toLowerCase());
+        return {
+          round: r.round,
+          raceName: r.name,
+          circuitName: circuit?.name || r.circuitId,
+          locality: circuit?.city || '',
+          country: circuit?.country || '',
+          date: r.date,
+        };
+      });
+      return {
+        data: {
+          races,
+          season: String(archiveSeason.year)
+        },
+        source: 'fallback',
+        updatedAt: Date.now(),
+        error: errorMsg
+      };
+    }
+
     return {
       data: {
-        races: getFallbackRaceSchedule(),
-        season: year === 'current' ? '2026' : year
+        races: [],
+        season: year === 'current' ? String(new Date().getUTCFullYear()) : year
       },
-      source: 'fallback',
+      source: 'offline',
       updatedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Network error'
+      error: errorMsg
     };
   }
 }
@@ -365,6 +634,9 @@ export function useDriverStandingsQuery(year = 'current') {
   return useQuery({
     queryKey: ['driverStandings', year],
     queryFn: ({ signal }) => fetchDriverStandings(year, signal),
+    staleTime: QUERY_STALE_TIME_MS,
+    gcTime: QUERY_GC_TIME_MS,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -372,6 +644,9 @@ export function useConstructorStandingsQuery(year = 'current') {
   return useQuery({
     queryKey: ['constructorStandings', year],
     queryFn: ({ signal }) => fetchConstructorStandings(year, signal),
+    staleTime: QUERY_STALE_TIME_MS,
+    gcTime: QUERY_GC_TIME_MS,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -379,56 +654,8 @@ export function useSeasonScheduleQuery(year = 'current') {
   return useQuery({
     queryKey: ['seasonSchedule', year],
     queryFn: ({ signal }) => fetchSeasonSchedule(year, signal),
+    staleTime: QUERY_STALE_TIME_MS,
+    gcTime: QUERY_GC_TIME_MS,
+    refetchOnWindowFocus: true,
   });
-}
-
-// ── Curated Offline Fallbacks ──
-
-export function getFallbackDriverStandings(): LiveDriverStanding[] {
-  return [
-    { position: 1, points: 219, wins: 6, driverId: 'antonelli', driverName: 'Andrea Kimi Antonelli', driverCode: 'ANT', permanentNumber: '12', nationality: 'Italian', constructorId: 'mercedes', constructorName: 'Mercedes-AMG PETRONAS' },
-    { position: 2, points: 198, wins: 4, driverId: 'leclerc', driverName: 'Charles Leclerc', driverCode: 'LEC', permanentNumber: '16', nationality: 'Monegasque', constructorId: 'ferrari', constructorName: 'Scuderia Ferrari' },
-    { position: 3, points: 185, wins: 3, driverId: 'norris', driverName: 'Lando Norris', driverCode: 'NOR', permanentNumber: '4', nationality: 'British', constructorId: 'mclaren', constructorName: 'McLaren F1 Team' },
-    { position: 4, points: 172, wins: 2, driverId: 'hamilton', driverName: 'Lewis Hamilton', driverCode: 'HAM', permanentNumber: '44', nationality: 'British', constructorId: 'ferrari', constructorName: 'Scuderia Ferrari' },
-    { position: 5, points: 164, wins: 3, driverId: 'verstappen', driverName: 'Max Verstappen', driverCode: 'VER', permanentNumber: '1', nationality: 'Dutch', constructorId: 'redbull', constructorName: 'Red Bull Racing' },
-    { position: 6, points: 140, wins: 2, driverId: 'russell', driverName: 'George Russell', driverCode: 'RUS', permanentNumber: '63', nationality: 'British', constructorId: 'mercedes', constructorName: 'Mercedes-AMG PETRONAS' },
-    { position: 7, points: 112, wins: 1, driverId: 'piastri', driverName: 'Oscar Piastri', driverCode: 'PIA', permanentNumber: '81', nationality: 'Australian', constructorId: 'mclaren', constructorName: 'McLaren F1 Team' },
-    { position: 8, points: 78, wins: 0, driverId: 'alonso', driverName: 'Fernando Alonso', driverCode: 'ALO', permanentNumber: '14', nationality: 'Spanish', constructorId: 'astonmartin', constructorName: 'Aston Martin F1' },
-    { position: 9, points: 52, wins: 0, driverId: 'gasly', driverName: 'Pierre Gasly', driverCode: 'GAS', permanentNumber: '10', nationality: 'French', constructorId: 'alpine', constructorName: 'BWT Alpine F1 Team' },
-    { position: 10, points: 41, wins: 0, driverId: 'albon', driverName: 'Alexander Albon', driverCode: 'ALB', permanentNumber: '23', nationality: 'Thai', constructorId: 'williams', constructorName: 'Williams Racing' },
-    { position: 11, points: 28, wins: 0, driverId: 'tsunoda', driverName: 'Yuki Tsunoda', driverCode: 'TSU', permanentNumber: '22', nationality: 'Japanese', constructorId: 'rb', constructorName: 'Visa Cash App RB' },
-    { position: 12, points: 16, wins: 0, driverId: 'hulkenberg', driverName: 'Nico Hulkenberg', driverCode: 'HUL', permanentNumber: '27', nationality: 'German', constructorId: 'sauber', constructorName: 'Stake F1 Team Kick Sauber' }
-  ];
-}
-
-export function getFallbackConstructorStandings(): LiveConstructorStanding[] {
-  return [
-    { position: 1, points: 370, wins: 6, constructorId: 'ferrari', constructorName: 'Scuderia Ferrari', nationality: 'Italian' },
-    { position: 2, points: 359, wins: 8, constructorId: 'mercedes', constructorName: 'Mercedes-AMG PETRONAS', nationality: 'German' },
-    { position: 3, points: 297, wins: 4, constructorId: 'mclaren', constructorName: 'McLaren F1 Team', nationality: 'British' },
-    { position: 4, points: 196, wins: 3, constructorId: 'redbull', constructorName: 'Red Bull Racing', nationality: 'Austrian' },
-    { position: 5, points: 94, wins: 0, constructorId: 'astonmartin', constructorName: 'Aston Martin F1', nationality: 'British' },
-    { position: 6, points: 52, wins: 0, constructorId: 'alpine', constructorName: 'Alpine F1 Team', nationality: 'French' },
-    { position: 7, points: 41, wins: 0, constructorId: 'williams', constructorName: 'Williams Racing', nationality: 'British' },
-    { position: 8, points: 28, wins: 0, constructorId: 'rb', constructorName: 'Visa Cash App RB', nationality: 'Italian' },
-    { position: 9, points: 16, wins: 0, constructorId: 'sauber', constructorName: 'Stake F1 Team Kick Sauber', nationality: 'Swiss' },
-    { position: 10, points: 12, wins: 0, constructorId: 'haas', constructorName: 'Haas F1 Team', nationality: 'American' }
-  ];
-}
-
-export function getFallbackRaceSchedule(): RaceScheduleRound[] {
-  return [
-    { round: 1, raceName: 'Bahrain Grand Prix', circuitName: 'Bahrain International Circuit', locality: 'Sakhir', country: 'Bahrain', date: '2026-03-01' },
-    { round: 2, raceName: 'Saudi Arabian Grand Prix', circuitName: 'Jeddah Corniche Circuit', locality: 'Jeddah', country: 'Saudi Arabia', date: '2026-03-15' },
-    { round: 3, raceName: 'Australian Grand Prix', circuitName: 'Albert Park Circuit', locality: 'Melbourne', country: 'Australia', date: '2026-03-29' },
-    { round: 4, raceName: 'Japanese Grand Prix', circuitName: 'Suzuka International Racing Course', locality: 'Suzuka', country: 'Japan', date: '2026-04-12' },
-    { round: 5, raceName: 'Miami Grand Prix', circuitName: 'Miami International Autodrome', locality: 'Miami', country: 'United States', date: '2026-05-03' },
-    { round: 6, raceName: 'Monaco Grand Prix', circuitName: 'Circuit de Monaco', locality: 'Monte Carlo', country: 'Monaco', date: '2026-05-24' },
-    { round: 7, raceName: 'Spanish Grand Prix', circuitName: 'Circuit de Barcelona-Catalunya', locality: 'Montmeló', country: 'Spain', date: '2026-06-07' },
-    { round: 8, raceName: 'Canadian Grand Prix', circuitName: 'Circuit Gilles Villeneuve', locality: 'Montreal', country: 'Canada', date: '2026-06-21' },
-    { round: 9, raceName: 'British Grand Prix', circuitName: 'Silverstone Circuit', locality: 'Silverstone', country: 'United Kingdom', date: '2026-07-05' },
-    { round: 10, raceName: 'Belgian Grand Prix', circuitName: 'Circuit de Spa-Francorchamps', locality: 'Stavelot', country: 'Belgium', date: '2026-07-26' },
-    { round: 11, raceName: 'Italian Grand Prix', circuitName: 'Autodromo Nazionale Monza', locality: 'Monza', country: 'Italy', date: '2026-09-06' },
-    { round: 12, raceName: 'Abu Dhabi Grand Prix', circuitName: 'Yas Marina Circuit', locality: 'Abu Dhabi', country: 'United Arab Emirates', date: '2026-11-29' }
-  ];
 }

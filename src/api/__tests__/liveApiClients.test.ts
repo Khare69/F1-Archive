@@ -157,4 +157,88 @@ describe('fetchValidatedJson & Upstream Boundary Resiliency', () => {
       return true;
     });
   });
+
+  it('throws INVALID_JSON when response body fails JSON parsing or returns text/html', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+        json: async () => ({ id: 'ignored', value: 1 }),
+      })
+    );
+
+    await expect(
+      fetchValidatedJson('https://api.example.com/html-gateway', testSchema)
+    ).rejects.toSatisfy((err) => {
+      expect(err).toBeInstanceOf(UpstreamApiError);
+      expect((err as UpstreamApiError).code).toBe('INVALID_JSON');
+      return true;
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => {
+          throw new SyntaxError('Unexpected token < in JSON');
+        },
+      })
+    );
+
+    await expect(
+      fetchValidatedJson('https://api.example.com/bad-json', testSchema)
+    ).rejects.toSatisfy((err) => {
+      expect(err).toBeInstanceOf(UpstreamApiError);
+      expect((err as UpstreamApiError).code).toBe('INVALID_JSON');
+      return true;
+    });
+  });
+
+  it('classifies caller AbortSignal cancellations as ABORTED and aborts retry backoff sleep immediately', async () => {
+    const preAborted = new AbortController();
+    preAborted.abort();
+
+    const mockFetchPre = vi.fn();
+    vi.stubGlobal('fetch', mockFetchPre);
+
+    await expect(
+      fetchValidatedJson('https://api.example.com/pre-aborted', testSchema, {
+        signal: preAborted.signal,
+      })
+    ).rejects.toSatisfy((err) => {
+      expect(err).toBeInstanceOf(UpstreamApiError);
+      expect((err as UpstreamApiError).code).toBe('ABORTED');
+      return true;
+    });
+    expect(mockFetchPre).not.toHaveBeenCalled();
+
+    const retryController = new AbortController();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+      })
+    );
+
+    const start = Date.now();
+    const promise = fetchValidatedJson('https://api.example.com/flaky-abort', testSchema, {
+      signal: retryController.signal,
+      maxRetries: 2,
+      retryDelayMs: 5000,
+    });
+
+    setTimeout(() => retryController.abort(), 20);
+
+    await expect(promise).rejects.toSatisfy((err) => {
+      expect(err).toBeInstanceOf(UpstreamApiError);
+      expect((err as UpstreamApiError).code).toBe('ABORTED');
+      return true;
+    });
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
 });

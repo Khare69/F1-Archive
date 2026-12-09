@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryStates, parseAsString, parseAsStringLiteral } from 'nuqs';
-import { useQuery } from '@tanstack/react-query';
-import { getAllDrivers, getDriverById, getTeamById } from '../../data/dataService';
+import { getDriverById, getTeamById } from '../../data/dataService';
+import { useDrivers, useTeams } from '../../hooks/useArchiveData';
+import { useTeammatesMap } from '../../services/archiveDataClient';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { exportPosterAsPng } from '../../utils/posterExport';
 import type { Driver } from '../../types/f1';
@@ -16,13 +17,14 @@ import { InsightBanner } from '../../components/ui/InsightBanner';
 import { InspectQueryButton } from '../../components/DevTools/InspectQueryButton';
 
 export const DriverComparison: React.FC = () => {
-  const drivers: Driver[] = useMemo(() => getAllDrivers(), []);
+  const { data: drivers, isLoading: driversLoading } = useDrivers();
+  useTeams();
   const [searchParams] = useSearchParams();
 
-  // nuqs query state for d1, d2, and mode
+  // nuqs query state for d1, d2, and mode (leave d1/d2 nullable so legacy ?a=/ ?b= params work cleanly)
   const [params, setParams] = useQueryStates({
-    d1: parseAsString.withDefault('VER'),
-    d2: parseAsString.withDefault('HAM'),
+    d1: parseAsString,
+    d2: parseAsString,
     mode: parseAsStringLiteral(['raw', 'normalized'] as const).withDefault('raw'),
   });
 
@@ -32,6 +34,9 @@ export const DriverComparison: React.FC = () => {
   const driverBId = d2 || searchParams.get('b');
 
   const { driverA, driverB } = useMemo(() => {
+    if (drivers.length === 0) {
+      return { driverA: undefined, driverB: undefined };
+    }
     const resolveDriver = (queryVal: string | null, fallbackId: string): Driver => {
       if (!queryVal) return getDriverById(fallbackId) || drivers[0];
       const clean = queryVal.trim().toLowerCase();
@@ -49,59 +54,70 @@ export const DriverComparison: React.FC = () => {
     };
   }, [drivers, driverAId, driverBId]);
 
-  const teamA = getTeamById(driverA.teamId);
-  const teamB = getTeamById(driverB.teamId);
+  const teamA = driverA ? getTeamById(driverA.teamId) : undefined;
+  const teamB = driverB ? getTeamById(driverB.teamId) : undefined;
 
   const colorA = teamA?.color || '#00D2FF';
   const colorB = teamB?.color || '#FF1E1E';
 
   // Zero-dependency SEO & JSON-LD Injection
   usePageMeta({
-    title: `${driverA.name} vs ${driverB.name} — Head-to-Head Benchmark`,
-    description: `Compare career telemetry, World Championships, Grand Prix victories, era-normalized points share, and mutual teammate battles between ${driverA.name} and ${driverB.name}.`,
-    canonicalPath: `/drivers/compare?d1=${driverA.id}&d2=${driverB.id}`,
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@type': 'SportsEvent',
-      name: `${driverA.name} vs ${driverB.name} Career Comparison`,
-      description: `Statistical head-to-head analysis between ${driverA.name} and ${driverB.name}`,
-      competitor: [
-        {
-          '@type': 'Person',
-          name: driverA.name,
-          nationality: driverA.country,
-          roleName: 'Formula 1 Driver',
-          birthDate: driverA.birthDate || driverA.dateOfBirth
-        },
-        {
-          '@type': 'Person',
-          name: driverB.name,
-          nationality: driverB.country,
-          roleName: 'Formula 1 Driver',
-          birthDate: driverB.birthDate || driverB.dateOfBirth
-        }
-      ]
-    }
+    title:
+      driverA && driverB
+        ? `${driverA.name} vs ${driverB.name} — Head-to-Head Benchmark`
+        : 'Driver Head-to-Head Comparison',
+    description:
+      driverA && driverB
+        ? `Compare career telemetry, World Championships, Grand Prix victories, era-normalized points share, and mutual teammate battles between ${driverA.name} and ${driverB.name}.`
+        : 'Compare Formula 1 driver careers, championships, wins, and mutual teammate head-to-head records.',
+    canonicalPath:
+      driverA && driverB
+        ? `/drivers/compare?d1=${driverA.id}&d2=${driverB.id}`
+        : '/drivers/compare',
+    jsonLd:
+      driverA && driverB
+        ? {
+            '@context': 'https://schema.org',
+            '@type': 'SportsEvent',
+            name: `${driverA.name} vs ${driverB.name} Career Comparison`,
+            description: `Statistical head-to-head analysis between ${driverA.name} and ${driverB.name}`,
+            competitor: [
+              {
+                '@type': 'Person',
+                name: driverA.name,
+                nationality: driverA.country,
+                roleName: 'Formula 1 Driver',
+                birthDate: driverA.birthDate || driverA.dateOfBirth,
+              },
+              {
+                '@type': 'Person',
+                name: driverB.name,
+                nationality: driverB.country,
+                roleName: 'Formula 1 Driver',
+                birthDate: driverB.birthDate || driverB.dateOfBirth,
+              },
+            ],
+          }
+        : undefined,
   });
 
   // Query lazy-loaded teammate records
-  const { data: teammatesMap } = useQuery<Record<string, RawTeammateH2HRecord>>({
-    queryKey: ['teammates_h2h'],
-    queryFn: async () => {
-      const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://localhost';
-      const res = await fetch(`${origin}/data/teammates.json`);
-      if (!res.ok) throw new Error('Failed to load teammate registry');
-      return res.json();
-    },
-    staleTime: Infinity,
-    gcTime: 24 * 60 * 60 * 1000
-  });
+  const { data: teammatesMap } = useTeammatesMap();
 
-  const [copied, setCopied] = useState(false);
   const [isExportingPoster, setIsExportingPoster] = useState(false);
 
-  const handleSelectA = (newId: string) => setParams({ d1: newId });
-  const handleSelectB = (newId: string) => setParams({ d2: newId });
+  if (!driverA || !driverB) {
+    return (
+      <div className="driver-comparison-page w-full max-w-[1920px] mx-auto py-8">
+        <div className="border border-white/10 rounded-lg p-8 bg-[#11151E]/90 text-center font-mono text-xs text-slate-400">
+          {driversLoading ? '// LOADING DRIVER COMPARISON TELEMETRY...' : '// NO DRIVER RECORDS AVAILABLE'}
+        </div>
+      </div>
+    );
+  }
+
+  const handleSelectA = (newId: string) => setParams({ d1: newId, a: null } as Record<string, string | null>);
+  const handleSelectB = (newId: string) => setParams({ d2: newId, b: null } as Record<string, string | null>);
   const handleSelectPair = (newA: string, newB: string) => setParams({ d1: newA, d2: newB });
   const handleSwap = () => {
     const nextA = driverB.code || driverB.id;
@@ -109,21 +125,6 @@ export const DriverComparison: React.FC = () => {
     setParams({ d1: nextA, d2: nextB });
   };
   const handleModeToggle = (newMode: 'raw' | 'normalized') => setParams({ mode: newMode });
-
-  const handleCopyShareLink = async () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const url = `${origin}/drivers/compare?d1=${driverA.code || driverA.id}&d2=${driverB.code || driverB.id}&mode=${mode}`;
-    try {
-      if (navigator.clipboard) {
-        await navigator.clipboard.writeText(url);
-      }
-    } catch {
-      // Fallback
-    } finally {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
-    }
-  };
 
   const handleExportPoster = async () => {
     setIsExportingPoster(true);
@@ -148,18 +149,18 @@ export const DriverComparison: React.FC = () => {
   return (
     <div className="driver-comparison-page w-full max-w-[1920px] mx-auto py-2 space-y-6">
       {/* Header Banner */}
-      <div className="border border-slate-800 rounded-lg p-6 bg-[#0f172a]/80 backdrop-blur-md">
+      <div className="border border-white/10 rounded-lg p-6 bg-[#11151E]/90 backdrop-blur-md">
         <div className="flex items-center justify-between gap-4 mb-2 flex-wrap">
           <span className="font-telemetry text-xs text-cyan-400 tracking-wider">// TELEMETRY COMPARATOR</span>
           <div className="flex items-center gap-2">
             <InspectQueryButton
               query={{
                 title: `${driverA.name} vs ${driverB.name} Career Query (SQLite)`,
-                sql: `SELECT d.name, d.abbreviation, COUNT(CASE WHEN rr.position_number = 1 THEN 1 END) AS wins, COUNT(*) AS total_races FROM driver d JOIN race_result rr ON d.id = rr.driver_id WHERE d.id IN ('${driverA.id}', '${driverB.id}') GROUP BY d.id;`,
+                sql: `SELECT d.name, d.abbreviation, COUNT(CASE WHEN rr.position_number = 1 THEN 1 END) AS wins, COUNT(*) AS total_races FROM driver d JOIN race_result rr ON d.id = rr.driver_id WHERE d.id IN ('${driverA.id.replace(/'/g, "''")}', '${driverB.id.replace(/'/g, "''")}') GROUP BY d.id;`,
               }}
               label="H2H SQL"
             />
-            <span className="font-telemetry text-xs text-slate-400 border border-slate-700/80 px-2 py-0.5 rounded">
+            <span className="font-telemetry text-xs text-slate-400 border border-white/10 px-2 py-0.5 rounded">
               HEAD-TO-HEAD BENCHMARK
             </span>
             <CopyShareLinkButton />
@@ -195,14 +196,12 @@ export const DriverComparison: React.FC = () => {
         onSwap={handleSwap}
         onToggleMode={handleModeToggle}
         onExportPoster={handleExportPoster}
-        onCopyShareLink={handleCopyShareLink}
         isExportingPoster={isExportingPoster}
-        copied={copied}
       />
 
       {/* Teammate Head-to-Head Panel (When pilots shared a team) */}
       <TeammateH2HPanel
-        teammatesMap={teammatesMap}
+        teammatesMap={teammatesMap as Record<string, RawTeammateH2HRecord> | undefined}
         leftSlug={driverA.slug || driverA.id}
         rightSlug={driverB.slug || driverB.id}
         colorA={colorA}

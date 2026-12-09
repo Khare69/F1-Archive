@@ -254,3 +254,70 @@ export function disposeCarMaterials(materials: Record<CanonicalMaterialZone, THR
     mat.dispose();
   }
 }
+
+export interface WheelSidewallSpec {
+  id: 'fl' | 'fr' | 'rl' | 'rr';
+  position: [number, number, number];
+  radius: number;
+  sideSign: 1 | -1;
+}
+
+/**
+ * Extracts outer sidewall ring transforms for all 4 wheels from a GLB's merged
+ * `tire_sidewall` mesh by partitioning vertices into (front/rear x left/right) quadrants.
+ */
+export function extractWheelSidewallSpecs(root: THREE.Object3D): WheelSidewallSpec[] {
+  const quads: Record<
+    'fl' | 'fr' | 'rl' | 'rr',
+    { xMin: number; xMax: number; yMin: number; yMax: number; zMin: number; zMax: number; count: number }
+  > = {
+    fl: { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity, zMin: Infinity, zMax: -Infinity, count: 0 },
+    fr: { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity, zMin: Infinity, zMax: -Infinity, count: 0 },
+    rl: { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity, zMin: Infinity, zMax: -Infinity, count: 0 },
+    rr: { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity, zMin: Infinity, zMax: -Infinity, count: 0 },
+  };
+
+  root.traverse((child) => {
+    if (!(child as THREE.Mesh).isMesh) return;
+    const mesh = child as THREE.Mesh;
+    const matName = Array.isArray(mesh.material) ? mesh.material[0]?.name : mesh.material?.name;
+    if (getCanonicalMaterialZone(matName) !== 'tire_sidewall') return;
+
+    const posAttr = mesh.geometry?.getAttribute?.('position');
+    if (!posAttr) return;
+
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      const z = posAttr.getZ(i);
+      const key = `${x >= 0 ? 'f' : 'r'}${z >= 0 ? 'l' : 'r'}` as 'fl' | 'fr' | 'rl' | 'rr';
+      const q = quads[key];
+      q.count++;
+      if (x < q.xMin) q.xMin = x;
+      if (x > q.xMax) q.xMax = x;
+      if (y < q.yMin) q.yMin = y;
+      if (y > q.yMax) q.yMax = y;
+      if (z < q.zMin) q.zMin = z;
+      if (z > q.zMax) q.zMax = z;
+    }
+  });
+
+  const specs: WheelSidewallSpec[] = [];
+  for (const id of ['fl', 'fr', 'rl', 'rr'] as const) {
+    const q = quads[id];
+    if (q.count === 0) continue;
+    const radius = Math.max(0.05, (q.yMax - q.yMin) / 2);
+    const cx = (q.xMin + q.xMax) / 2;
+    const cy = (q.yMin + q.yMax) / 2;
+    const sideSign: 1 | -1 = id.endsWith('l') ? 1 : -1;
+    const outerZ = sideSign > 0 ? q.zMax : q.zMin;
+    specs.push({
+      id,
+      position: [cx, cy, outerZ + sideSign * 0.004],
+      radius,
+      sideSign,
+    });
+  }
+
+  return specs;
+}

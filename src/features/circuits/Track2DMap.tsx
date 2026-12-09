@@ -109,9 +109,10 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
         if (t < 0.5) strokeColor = '#38BDF8';
         else strokeColor = '#E10600';
       } else {
-        // speed_drs mode
-        const tan = curve.getTangent(t);
-        const nextTan = curve.getTangent((i + 1) / numSamples);
+        // speed_drs mode (arc-length parameterized to match getSpacedPoints)
+        const tan = curve.getTangentAt(t);
+        const nextT = ((i + 1) % numSamples) / numSamples;
+        const nextTan = curve.getTangentAt(nextT);
         const turnAngle = tan.angleTo(nextTan);
         if (turnAngle < 0.03) strokeColor = colorDrs;
         else if (turnAngle > 0.08) strokeColor = colorBraking;
@@ -137,7 +138,7 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
 
     // Start/Finish bar at t = 0
     const startP = curve.getPointAt(0);
-    const startTangent = curve.getTangent(0).normalize();
+    const startTangent = curve.getTangentAt(0).normalize();
     const sfProj = proj(startP.x, startP.z);
     const normalX = -startTangent.z;
     const normalY = startTangent.x;
@@ -152,7 +153,7 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
     // Racing direction chevron at t = 0.04
     const chevP = curve.getPointAt(0.04);
     const chevPos = proj(chevP.x, chevP.z);
-    const chevTan = curve.getTangent(0.04).normalize();
+    const chevTan = curve.getTangentAt(0.04).normalize();
     const chevAngle = Math.atan2(-chevTan.z, chevTan.x) * (180 / Math.PI);
 
     return {

@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { getDriverById } from '../data/dataService';
+import { useDrivers } from '../hooks/useArchiveData';
 import { resolveDataUrl } from './archiveDataClient';
 
 const fallbackQueryClient = new QueryClient({
@@ -179,6 +180,7 @@ export function useDriverPortrait(opts: {
   driverCode?: string | null;
   enableLiveFallback?: boolean;
 }) {
+  useDrivers();
   const { data: map, isFetched } = useDriverPortraitsMap();
   const indexedEntry = resolvePortraitFromMap(map, opts);
 

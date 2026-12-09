@@ -10,7 +10,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'robots.txt'],
+      includeAssets: ['robots.txt'],
+      includeManifestIcons: false,
       manifest: {
         name: 'F1 // ARCHIVE — The Evolution of Speed',
         short_name: 'F1 Archive',
@@ -30,8 +31,25 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,wasm,json}'],
-        globIgnores: ['**/data/**', '**/*.sqlite', '**/*.glb', '**/models/**'],
+        globIgnores: [
+          '**/data/**',
+          '**/*.sqlite',
+          '**/*.glb',
+          '**/models/**',
+          '**/draco/**',
+          '**/sqlite3-*.wasm',
+          '**/sqliteWorker*.js',
+          '**/sqlite3-worker1*.js',
+          '**/opfs-async-proxy*.js',
+          '**/SqlEditorPane*.js',
+          '**/three-vendor*.js',
+          '**/echarts-vendor*.js'
+        ],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.endsWith('/data/index/meta.json'),
+            handler: 'NetworkOnly'
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/data/'),
             handler: 'NetworkFirst',
@@ -40,6 +58,28 @@ export default defineConfig({
               expiration: {
                 maxEntries: 150,
                 maxAgeSeconds: 60 * 60 * 24 * 7 // 7 days
+              }
+            }
+          },
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/draco/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'f1-draco-decoder-v1',
+              expiration: {
+                maxEntries: 10,
+                maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
+              }
+            }
+          },
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/assets/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'f1-hashed-assets-v1',
+              expiration: {
+                maxEntries: 120,
+                maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
               }
             }
           },
@@ -74,9 +114,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('src/data/generated') || id.includes('src\\data\\generated')) {
-            return 'f1db-data';
-          }
           if (id.includes('node_modules/three') || id.includes('node_modules/@react-three')) {
             return 'three-vendor';
           }
@@ -109,18 +146,27 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json-summary'],
       include: [
+        'src/api/**/*.ts',
+        'src/services/**/*.ts',
+        'src/lib/**/*.ts',
+        'src/hooks/**/*.{ts,tsx}',
+        'src/data/dataService.ts',
+        'src/features/historian/**/*.ts',
         'src/features/**/comparisonMetrics.ts',
         'src/features/strategy/strategyMath.ts',
         'src/features/telemetry/telemetryMath.ts',
         'src/features/circuits/geometry/circuitRibbonBuilder.ts',
         'src/features/cars/carMaterialMapper.ts',
         'src/features/cars/carEraRegistry.ts',
-        'src/features/historian/nlParser.ts',
         'src/utils/webglDisposal.ts',
-        'src/lib/idbPersister.ts',
-        'src/api/httpClient.ts',
         'src/components/Layout/Footer.tsx',
         'src/features/notfound/NotFound.tsx',
+      ],
+      exclude: [
+        '**/*.{test,spec}.{ts,tsx}',
+        '**/__tests__/**',
+        'src/features/historian/types.ts',
+        'src/features/historian/sqliteWorker.ts',
       ],
       thresholds: {
         lines: 65,

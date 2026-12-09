@@ -92,4 +92,58 @@ describe('Natural Language Query Parser (nlParser)', () => {
     expect(ferrari2000s.params).toEqual(['ferrari', 2000, 2009]);
     expect(ferrari2000s.sql).toContain('BETWEEN ? AND ?');
   });
+
+  it('uses canonical F1DB circuit and lineage constructor IDs', () => {
+    const spa = parseNaturalLanguageQuery('Who won at Spa?', DEFAULT_ENTITY_INDEX);
+    expect(spa.matched).toBe(true);
+    expect(spa.params).toContain('spa-francorchamps');
+
+    const alpine = parseNaturalLanguageQuery('Alpine wins', DEFAULT_ENTITY_INDEX);
+    expect(alpine.matched).toBe(true);
+    expect(alpine.params).toEqual(['alpine']);
+
+    const renault = parseNaturalLanguageQuery('Renault statistics', DEFAULT_ENTITY_INDEX);
+    expect(renault.matched).toBe(true);
+    expect(renault.params).toEqual(['renault']);
+
+    const alphaTauri = parseNaturalLanguageQuery('AlphaTauri stats', DEFAULT_ENTITY_INDEX);
+    expect(alphaTauri.matched).toBe(true);
+    expect(alphaTauri.params).toEqual(['alphatauri']);
+
+    const toroRosso = parseNaturalLanguageQuery('Toro Rosso stats', DEFAULT_ENTITY_INDEX);
+    expect(toroRosso.matched).toBe(true);
+    expect(toroRosso.params).toEqual(['toro-rosso']);
+  });
+
+  it('respects poles, podiums, and constructor standings intents across branches', () => {
+    const monacoPole = parseNaturalLanguageQuery('Monaco 2024 pole', DEFAULT_ENTITY_INDEX);
+    expect(monacoPole.matched).toBe(true);
+    expect(monacoPole.params).toEqual(['monaco', 2024]);
+    expect(monacoPole.sql).toContain('rr.grid_position_number = 1');
+
+    const hamiltonPoles = parseNaturalLanguageQuery('Hamilton poles', DEFAULT_ENTITY_INDEX);
+    expect(hamiltonPoles.matched).toBe(true);
+    expect(hamiltonPoles.params).toEqual(['lewis-hamilton']);
+    expect(hamiltonPoles.sql).toContain('rr.grid_position_number = 1');
+
+    const constructorStandings = parseNaturalLanguageQuery('2021 constructor standings', DEFAULT_ENTITY_INDEX);
+    expect(constructorStandings.matched).toBe(true);
+    expect(constructorStandings.params).toEqual([2021]);
+    expect(constructorStandings.sql).toContain('season_constructor_standing');
+
+    // Short queries like "Monaco 2024" must not be hijacked by preset substring matching
+    const monaco2024 = parseNaturalLanguageQuery('Monaco 2024', DEFAULT_ENTITY_INDEX);
+    expect(monaco2024.matched).toBe(true);
+    expect(monaco2024.params).toEqual(['monaco', 2024]);
+  });
+
+  it('formats bound SQL parameters safely without replacing ? inside single-quoted literals', () => {
+    const formatted = formatSqlWithBoundParamsForDisplay(
+      "SELECT '?' AS literal_q, 'it''s ?' AS escaped_q FROM race_result WHERE driver_id = ? AND year = ?",
+      ['lewis-hamilton', 2020]
+    );
+    expect(formatted).toContain("'?' AS literal_q");
+    expect(formatted).toContain("'it''s ?' AS escaped_q");
+    expect(formatted).toContain("driver_id = 'lewis-hamilton' AND year = 2020");
+  });
 });

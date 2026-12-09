@@ -67,6 +67,75 @@ describe('circuitRibbonBuilder', () => {
       expect(detectCurvatureKerbs([])).toEqual([]);
       expect(detectCurvatureKerbs([new THREE.Vector3(0, 0, 0)])).toEqual([]);
     });
+
+    it('labels left turns as "left" and right turns as "right" in Three.js XZ coordinates', () => {
+      // Counter-clockwise oval when viewed from +Y (turning left: +X -> -Z -> -X -> +Z)
+      const leftTurnLoop: THREE.Vector3[] = [];
+      const rightTurnLoop: THREE.Vector3[] = [];
+      const steps = 60;
+      for (let i = 0; i < steps; i++) {
+        const theta = (i / steps) * Math.PI * 2;
+        leftTurnLoop.push(new THREE.Vector3(Math.cos(theta) * 5, 0, -Math.sin(theta) * 1.5));
+        rightTurnLoop.push(new THREE.Vector3(Math.cos(theta) * 5, 0, Math.sin(theta) * 1.5));
+      }
+
+      const leftKerbs = detectCurvatureKerbs(leftTurnLoop, 0.03);
+      const rightKerbs = detectCurvatureKerbs(rightTurnLoop, 0.03);
+      expect(leftKerbs.length).toBeGreaterThanOrEqual(1);
+      expect(rightKerbs.length).toBeGreaterThanOrEqual(1);
+      expect(leftKerbs.every((k) => k.side === 'left')).toBe(true);
+      expect(rightKerbs.every((k) => k.side === 'right')).toBe(true);
+    });
+
+    it('merges a kerb cluster that wraps across the start/finish seam (n-1 -> 0)', () => {
+      // Hairpin apex centered at index 0: (+X, 0) turning sharply from (+Z) through (+X) to (-Z)
+      const seamLoop: THREE.Vector3[] = [];
+      const steps = 60;
+      for (let i = 0; i < steps; i++) {
+        const theta = (i / steps) * Math.PI * 2;
+        seamLoop.push(new THREE.Vector3(Math.cos(theta) * 6, 0, -Math.sin(theta) * 1.2));
+      }
+
+      const kerbs = detectCurvatureKerbs(seamLoop, 0.06);
+      // Should detect 2 hairpins (one wrapping index 0, one around index 30), not 3 split fragments
+      expect(kerbs.length).toBe(2);
+      const wrappingSeg = kerbs.find((k) => k.endIndex >= steps);
+      expect(wrappingSeg).toBeDefined();
+    });
+
+    it('places kerb vertices on the inside apex rather than the outside of a turn', () => {
+      // Counter-clockwise loop (+X -> -Z): inside of every left turn is closer to origin (0,0,0)
+      const ccwCoords: [number, number, number][] = [];
+      for (let i = 0; i < 24; i++) {
+        const theta = (i / 24) * Math.PI * 2;
+        ccwCoords.push([Math.cos(theta) * 6, 0, -Math.sin(theta) * 2]);
+      }
+      const built = buildCircuitGeometries({
+        coordinates: ccwCoords,
+        elevationDeltaM: null,
+        elevationSource: 'unavailable',
+        exaggeration: 1,
+        colorMode: 'sectors',
+        trackWidth: 0.52,
+        sampleCount: 120,
+      });
+
+      const redPos = built.kerbRedGeometry.getAttribute('position');
+      expect(redPos).toBeDefined();
+      expect(redPos.count).toBeGreaterThan(0);
+
+      // Every kerb vertex at the tight apex (|x| > 5) must be closer to origin than the centerline |x|=6
+      let checkedApexVerts = 0;
+      for (let i = 0; i < redPos.count; i++) {
+        const x = redPos.getX(i);
+        const z = redPos.getZ(i);
+        if (Math.abs(x) > 4.5 && Math.abs(z) < 0.8) {
+          checkedApexVerts++;
+          expect(Math.abs(x)).toBeLessThan(6.0);
+        }
+      }
+      expect(checkedApexVerts).toBeGreaterThan(0);
+    });
   });
 
   describe('buildCircuitGeometries', () => {

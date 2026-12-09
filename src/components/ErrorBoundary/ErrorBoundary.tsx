@@ -4,6 +4,8 @@ interface Props {
   children: ReactNode;
   fallbackTitle?: string;
   fallbackMessage?: string;
+  /** Changing any entry resets an active error state so route transitions recover cleanly. */
+  resetKeys?: unknown[];
 }
 
 interface State {
@@ -22,6 +24,18 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('Uncaught error in component tree:', error, errorInfo);
+  }
+
+  public componentDidUpdate(prevProps: Props) {
+    if (!this.state.hasError) return;
+    const prev = prevProps.resetKeys ?? [];
+    const next = this.props.resetKeys ?? [];
+    const changed =
+      prev.length !== next.length ||
+      next.some((item, idx) => !Object.is(item, prev[idx]));
+    if (changed) {
+      this.setState({ hasError: false, error: undefined });
+    }
   }
 
   private handleReload = () => {

@@ -121,11 +121,11 @@ export const ArchitectureExplorer: React.FC = () => {
               </div>
               <div className="p-4 rounded-[4px] bg-[#11151E] border border-white/8">
                 <span className="text-[10px] font-mono text-amber-400 uppercase tracking-widest block mb-1">04 // EXECUTION</span>
-                <h4 className="text-sm font-bold text-white mb-2">Dual-Tier SQL</h4>
+                <h4 className="text-sm font-bold text-white mb-2">Browser SQLite-WASM</h4>
                 <ul className="text-xs text-neutral-400 space-y-1 font-mono">
-                  <li>• SQLite-WASM Worker (Tier 1)</li>
+                  <li>• SQLite-WASM Web Worker</li>
                   <li>• 3,000ms Hard Execution Cap</li>
-                  <li>• Optional FastAPI set_authorizer()</li>
+                  <li>• Read-Only PRAGMA query_only = ON</li>
                 </ul>
               </div>
             </div>
@@ -177,8 +177,8 @@ export const ArchitectureExplorer: React.FC = () => {
                   <CheckCircle className="w-4 h-4 text-emerald-400" /> Blender Python 5-Era Vehicle Lab
                 </h4>
                 <p className="text-xs text-neutral-300 leading-relaxed font-mono">
-                  Five historical era models (1950, 1967, 1988, 2014, 2026) exported via parametric Blender Python (bpy).
-                  Standardized native orientation (+X Nose, +Z Roof), real-world dimensions, and Draco compression under 1 MB.
+                  Five historical era models (1950s, 1988, 2004, 2024, 2026) exported via parametric Blender Python (bpy).
+                  Standardized native orientation (+X Nose, +Z Roof), real-world dimensions, and Draco compression under 1.5 MB total.
                 </p>
               </div>
             </div>

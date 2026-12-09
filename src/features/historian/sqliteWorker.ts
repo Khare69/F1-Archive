@@ -5,6 +5,7 @@
 
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import type { QueryResultColumn } from './types';
+import { extractTypedRowsAndColumns } from './sqliteResultUtils';
 
 export type WorkerInMessage =
   | { type: 'INIT'; dbUrl?: string }
@@ -117,38 +118,7 @@ function executeQuery(
       stmt.bind(params);
     }
 
-    const columnNames: string[] = stmt.getColumnNames();
-    const columns: QueryResultColumn[] = columnNames.map((name: string) => ({
-      key: name,
-      label: name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-      type: 'text'
-    }));
-
-    const rows: Record<string, unknown>[] = [];
-    let count = 0;
-
-    while (stmt.step()) {
-      count++;
-      if (count > maxRows) {
-        break;
-      }
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const rowObj: Record<string, any> = stmt.get({});
-      for (const col of columns) {
-        const val = rowObj[col.key];
-        if (val !== undefined && val !== null) {
-          if (typeof val === 'boolean') {
-            col.type = 'boolean';
-          } else if (typeof val === 'number' && col.type !== 'boolean') {
-            col.type = 'number';
-          }
-        }
-      }
-      rows.push(rowObj);
-    }
-
-    const truncated = count > maxRows;
+    const { columns, rows, truncated } = extractTypedRowsAndColumns(stmt, maxRows);
     const executionTimeMs = Math.round(performance.now() - startTime);
 
     return {
@@ -210,31 +180,34 @@ function getEntityIndex(): {
   return { drivers, constructors, circuits };
 }
 
+async function ensureInitialized(dbUrl?: string): Promise<void> {
+  if (dbInstance) return;
+  if (!initPromise) {
+    initPromise = (async () => {
+      try {
+        const res = await initDatabase(dbUrl);
+        self.postMessage({
+          type: 'READY',
+          tableCount: res.tableCount,
+          loadTimeMs: res.loadTimeMs
+        } satisfies WorkerOutMessage);
+      } catch (err) {
+        initPromise = null;
+        throw err;
+      }
+    })();
+  }
+  await initPromise;
+}
+
 self.onmessage = async (event: MessageEvent<WorkerInMessage>) => {
   const data = event.data;
 
   try {
     if (data.type === 'INIT') {
-      if (!initPromise) {
-        initPromise = (async () => {
-          const res = await initDatabase(data.dbUrl);
-          self.postMessage({
-            type: 'READY',
-            tableCount: res.tableCount,
-            loadTimeMs: res.loadTimeMs
-          } satisfies WorkerOutMessage);
-        })();
-      }
-      await initPromise;
+      await ensureInitialized(data.dbUrl);
     } else if (data.type === 'QUERY') {
-      if (!dbInstance) {
-        if (!initPromise) {
-          initPromise = (async () => {
-            await initDatabase();
-          })();
-        }
-        await initPromise;
-      }
+      await ensureInitialized();
 
       const res = executeQuery(data.sql, data.params, data.maxRows || 200);
       self.postMessage({
@@ -247,14 +220,7 @@ self.onmessage = async (event: MessageEvent<WorkerInMessage>) => {
         executionTimeMs: res.executionTimeMs
       } satisfies WorkerOutMessage);
     } else if (data.type === 'ENTITIES') {
-      if (!dbInstance) {
-        if (!initPromise) {
-          initPromise = (async () => {
-            await initDatabase();
-          })();
-        }
-        await initPromise;
-      }
+      await ensureInitialized();
 
       const entities = getEntityIndex();
       self.postMessage({

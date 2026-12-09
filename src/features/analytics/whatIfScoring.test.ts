@@ -131,4 +131,161 @@ describe('whatIfScoring Engine', () => {
     expect(medalStandings[1].driverId).toBe('alain-prost');
     expect(medalStandings[1].wins).toBe(7);
   });
+
+  it('1988 & 1964 official champion and originalPoints apply historical Best-N rules regardless of simulation options', () => {
+    const s1988 = loadSeasonFile(1988);
+    const uncapped1988 = calculateSimulatedStandings(1988, s1988.rounds, {
+      systemId: '1961_1990',
+      applyDroppedScores: false
+    });
+
+    const prost1988 = uncapped1988.find(d => d.driverId === 'alain-prost')!;
+    const senna1988 = uncapped1988.find(d => d.driverId === 'ayrton-senna')!;
+    expect(prost1988.simulatedPoints).toBe(105);
+    expect(prost1988.originalPoints).toBe(87);
+    expect(prost1988.wasOriginalChampion).toBe(false);
+    expect(senna1988.originalPoints).toBe(90);
+    expect(senna1988.wasOriginalChampion).toBe(true);
+
+    const s1964 = loadSeasonFile(1964);
+    const uncapped1964 = calculateSimulatedStandings(1964, s1964.rounds, {
+      systemId: '1961_1990',
+      applyDroppedScores: false
+    });
+    const surtees = uncapped1964.find(d => d.driverId === 'john-surtees')!;
+    const hill = uncapped1964.find(d => d.driverId === 'graham-hill')!;
+    expect(surtees.originalPoints).toBe(40);
+    expect(surtees.wasOriginalChampion).toBe(true);
+    expect(hill.originalPoints).toBe(39);
+    expect(hill.wasOriginalChampion).toBe(false);
+  });
+
+  it('keeps originalPoints invariant when includeSprints is toggled', () => {
+    const s2024 = loadSeasonFile(2024);
+    const withSprints = calculateSimulatedStandings(2024, s2024.rounds, {
+      systemId: 'modern',
+      includeSprints: true
+    });
+    const withoutSprints = calculateSimulatedStandings(2024, s2024.rounds, {
+      systemId: 'modern',
+      includeSprints: false
+    });
+
+    const maxWith = withSprints.find(d => d.driverId === 'max-verstappen')!;
+    const maxWithout = withoutSprints.find(d => d.driverId === 'max-verstappen')!;
+    expect(maxWithout.originalPoints).toBe(maxWith.originalPoints);
+    expect(maxWith.simulatedPoints).toBeGreaterThan(maxWithout.simulatedPoints);
+  });
+
+  it('1950-1959 FL bonus awards unclassified DNF drivers and splits ties equally', () => {
+    const s1950 = loadSeasonFile(1950);
+    const round7 = s1950.rounds.find(r => r.round === 7)!;
+    const res1950 = calculateSimulatedStandings(1950, [round7], {
+      systemId: '1950_1959',
+      applyFastestLapPoint: true
+    });
+    const fangioDNF = res1950.find(d => d.driverId === 'juan-manuel-fangio')!;
+    expect(fangioDNF.simulatedPoints).toBe(1);
+
+    // 1954 British GP: 7-way tie for fastest lap (1/7 ≈ 0.14 pts each, including DNF Moss)
+    const s1954 = loadSeasonFile(1954);
+    const britishGp = s1954.rounds.find(r => r.round === 5)!;
+    const res1954 = calculateSimulatedStandings(1954, [britishGp], {
+      systemId: '1950_1959',
+      applyFastestLapPoint: true
+    });
+    const gonzalez = res1954.find(d => d.driverId === 'jose-froilan-gonzalez')!;
+    const moss = res1954.find(d => d.driverId === 'stirling-moss')!;
+    expect(gonzalez.simulatedPoints).toBe(8.14);
+    expect(moss.simulatedPoints).toBe(0.14);
+  });
+
+  it('tracks a driver most-frequent constructor rather than locking to Round 1', () => {
+    const syntheticRounds: SeasonClassificationFile['rounds'] = [
+      {
+        round: 1,
+        date: '2016-03-20',
+        name: 'Australian GP',
+        circuitId: 'melbourne',
+        laps: 58,
+        distanceKm: 306,
+        isCancelled: false,
+        isHalfPoints: false,
+        hasSprint: false,
+        results: [
+          {
+            driverId: 'max-verstappen',
+            driverCode: 'VER',
+            driverName: 'Max Verstappen',
+            constructorId: 'toro-rosso',
+            constructorName: 'Toro Rosso',
+            gridPosition: 10,
+            finishPosition: 10,
+            positionText: '10',
+            points: 1,
+            status: 'FINISHED',
+            fastestLap: false,
+            sharedCar: false
+          }
+        ]
+      },
+      {
+        round: 2,
+        date: '2016-05-15',
+        name: 'Spanish GP',
+        circuitId: 'catalunya',
+        laps: 66,
+        distanceKm: 307,
+        isCancelled: false,
+        isHalfPoints: false,
+        hasSprint: false,
+        results: [
+          {
+            driverId: 'max-verstappen',
+            driverCode: 'VER',
+            driverName: 'Max Verstappen',
+            constructorId: 'redbull',
+            constructorName: 'Red Bull',
+            gridPosition: 4,
+            finishPosition: 1,
+            positionText: '1',
+            points: 25,
+            status: 'FINISHED',
+            fastestLap: false,
+            sharedCar: false
+          }
+        ]
+      },
+      {
+        round: 3,
+        date: '2016-05-29',
+        name: 'Monaco GP',
+        circuitId: 'monaco',
+        laps: 78,
+        distanceKm: 260,
+        isCancelled: false,
+        isHalfPoints: false,
+        hasSprint: false,
+        results: [
+          {
+            driverId: 'max-verstappen',
+            driverCode: 'VER',
+            driverName: 'Max Verstappen',
+            constructorId: 'redbull',
+            constructorName: 'Red Bull',
+            gridPosition: 4,
+            finishPosition: 1,
+            positionText: '1',
+            points: 25,
+            status: 'FINISHED',
+            fastestLap: false,
+            sharedCar: false
+          }
+        ]
+      }
+    ];
+
+    const res = calculateSimulatedStandings(2016, syntheticRounds, { systemId: 'modern' });
+    expect(res[0].constructorId).toBe('redbull');
+  });
 });
