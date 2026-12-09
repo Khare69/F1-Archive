@@ -6,11 +6,11 @@
  * type-safe JSON datasets for F1 Archive.
  *
  * Outputs:
- * - src/data/generated/seasons.json
- * - src/data/generated/constructors.json
- * - src/data/generated/drivers.json
- * - src/data/generated/circuits.json
- * - src/data/generated/meta.json
+ * - public/data/index/seasons.json
+ * - public/data/index/constructors.json
+ * - public/data/index/drivers.json
+ * - public/data/index/circuits.json
+ * - public/data/index/meta.json
  * - public/data/seasons/<year>.json (lazy-loaded per-season classifications)
  * - public/data/circuits/<id>.json (lazy-loaded 3D spline coordinates)
  */
@@ -23,7 +23,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 
-const SRC_GEN_DIR = path.join(ROOT_DIR, 'src', 'data', 'generated');
+const PUBLIC_INDEX_DIR = path.join(ROOT_DIR, 'public', 'data', 'index');
 const PUBLIC_DATA_DIR = path.join(ROOT_DIR, 'public', 'data');
 const PUBLIC_SEASONS_DIR = path.join(ROOT_DIR, 'public', 'data', 'seasons');
 const PUBLIC_CIRCUITS_DIR = path.join(ROOT_DIR, 'public', 'data', 'circuits');
@@ -467,7 +467,7 @@ async function main() {
   await ensureDataAvailable();
 
   // Ensure directories exist
-  fs.mkdirSync(SRC_GEN_DIR, { recursive: true });
+  fs.mkdirSync(PUBLIC_INDEX_DIR, { recursive: true });
   fs.mkdirSync(PUBLIC_DATA_DIR, { recursive: true });
   fs.mkdirSync(PUBLIC_SEASONS_DIR, { recursive: true });
   fs.mkdirSync(PUBLIC_CIRCUITS_DIR, { recursive: true });
@@ -1321,13 +1321,13 @@ async function main() {
     }
   };
 
-  // Write Generated JSON files
-  console.log('💾 Writing structured datasets to src/data/generated/...');
-  fs.writeFileSync(path.join(SRC_GEN_DIR, 'seasons.json'), JSON.stringify(seasons, null, 2));
-  fs.writeFileSync(path.join(SRC_GEN_DIR, 'constructors.json'), JSON.stringify(constructors, null, 2));
-  fs.writeFileSync(path.join(SRC_GEN_DIR, 'drivers.json'), JSON.stringify(allDriversArray, null, 2));
-  fs.writeFileSync(path.join(SRC_GEN_DIR, 'circuits.json'), JSON.stringify(circuits, null, 2));
-  fs.writeFileSync(path.join(SRC_GEN_DIR, 'meta.json'), JSON.stringify(meta, null, 2));
+  // Write Index JSON files
+  console.log('💾 Writing structured datasets to public/data/index/...');
+  fs.writeFileSync(path.join(PUBLIC_INDEX_DIR, 'seasons.json'), JSON.stringify(seasons));
+  fs.writeFileSync(path.join(PUBLIC_INDEX_DIR, 'constructors.json'), JSON.stringify(constructors));
+  fs.writeFileSync(path.join(PUBLIC_INDEX_DIR, 'drivers.json'), JSON.stringify(allDriversArray));
+  fs.writeFileSync(path.join(PUBLIC_INDEX_DIR, 'circuits.json'), JSON.stringify(circuits));
+  fs.writeFileSync(path.join(PUBLIC_INDEX_DIR, 'meta.json'), JSON.stringify(meta));
 
   // Write compact historical events index for "On This Day in F1"
   const driversWithBirthdays = allDriversArray
@@ -1353,7 +1353,7 @@ async function main() {
   • Constructors: ${constructors.length} (including all 11 active 2026 teams)
   • Drivers: ${allDriversArray.length} (all-time F1DB registry)
   • Circuits: ${circuits.length} (including 2026 Madrid)
-  • Generated Files: src/data/generated/
+  • Index Files: public/data/index/
   • Lazy Chunks: public/data/seasons/ (${seasons.length} files), public/data/circuits/ (${circuits.length} files)
   `);
 }

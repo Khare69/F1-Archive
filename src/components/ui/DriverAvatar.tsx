@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { getDriverById } from '../../data/dataService';
+import { useDrivers } from '../../hooks/useArchiveData';
 import { useDriverPortrait } from '../../services/driverPortraitClient';
 import { DriverHelmetAvatar } from '../FallbackImage/DriverHelmetAvatar';
 
@@ -34,6 +35,8 @@ export const DriverAvatar: React.FC<DriverAvatarProps> = ({
 }) => {
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  useDrivers();
 
   const entry = useDriverPortrait({
     driverId,

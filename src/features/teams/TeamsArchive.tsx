@@ -3,13 +3,16 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useQueryState, parseAsStringLiteral } from 'nuqs';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
-  getAllTeams,
   getActive2026Teams,
   getHistoricTeams,
   getTeamById,
   getTeamDrivers,
-  getF1DBMetadata
 } from '../../data/dataService';
+import {
+  useTeams,
+  useDrivers,
+  useF1DBMetadata,
+} from '../../hooks/useArchiveData';
 import type { Team } from '../../types/f1';
 import { FallbackImage } from '../../components/FallbackImage/FallbackImage';
 import { StatCard } from '../../components/StatCard/StatCard';
@@ -23,8 +26,9 @@ export const TeamsArchive: React.FC = () => {
   const { teamId } = useParams<{ teamId?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const allTeams = getAllTeams();
-  const meta = getF1DBMetadata();
+  const { data: allTeams, isLoading: teamsLoading } = useTeams();
+  useDrivers();
+  const { data: meta } = useF1DBMetadata();
   const [showAllHistoric, setShowAllHistoric] = useState(false);
 
   const [grid, setGrid] = useQueryState(
@@ -40,19 +44,27 @@ export const TeamsArchive: React.FC = () => {
 
   // Validate teamId or default to the first visible team
   const selectedTeam = getTeamById(teamId) || visibleTeams[0] || allTeams[0];
-  const is2026ActiveSpec = Boolean(selectedTeam.isActive2026 && selectedTeam.specs2026);
-  const displayedChassis = is2026ActiveSpec
-    ? selectedTeam.carName2026 || selectedTeam.specs2026?.carName || '2026 Regulation Spec'
-    : selectedTeam.carName;
-  const displayedPowerUnit = is2026ActiveSpec
-    ? selectedTeam.specs2026!.powerUnit
-    : selectedTeam.specs.powerUnit;
-  const displayedWeight = is2026ActiveSpec
-    ? selectedTeam.specs2026!.weight
-    : selectedTeam.specs.weight;
-  const displayedAero = is2026ActiveSpec && selectedTeam.specs2026?.activeAero
-    ? 'Active Aero (X / Z-Mode)'
-    : `${selectedTeam.specs.downforce} Downforce`;
+  const is2026ActiveSpec = Boolean(selectedTeam?.isActive2026 && selectedTeam.specs2026);
+  const displayedChassis = selectedTeam
+    ? is2026ActiveSpec
+      ? selectedTeam.carName2026 || selectedTeam.specs2026?.carName || '2026 Regulation Spec'
+      : selectedTeam.carName
+    : '';
+  const displayedPowerUnit = selectedTeam
+    ? is2026ActiveSpec
+      ? selectedTeam.specs2026!.powerUnit
+      : selectedTeam.specs.powerUnit
+    : '';
+  const displayedWeight = selectedTeam
+    ? is2026ActiveSpec
+      ? selectedTeam.specs2026!.weight
+      : selectedTeam.specs.weight
+    : '';
+  const displayedAero = selectedTeam
+    ? is2026ActiveSpec && selectedTeam.specs2026?.activeAero
+      ? 'Active Aero (X / Z-Mode)'
+      : `${selectedTeam.specs.downforce} Downforce`
+    : '';
 
   usePageMeta({
     title: selectedTeam ? `${selectedTeam.name} — Formula 1 Constructor Profile` : 'Constructors Archive — Formula 1',
@@ -70,7 +82,10 @@ export const TeamsArchive: React.FC = () => {
     } : undefined
   });
 
-  const teamDrivers = getTeamDrivers(selectedTeam.id);
+  const teamDrivers = useMemo(
+    () => (selectedTeam ? getTeamDrivers(selectedTeam.id) : []),
+    [selectedTeam]
+  );
   const { activeDrivers, historicalDrivers } = useMemo(() => {
     const byRank = (a: (typeof teamDrivers)[number], b: (typeof teamDrivers)[number]) =>
       b.championships - a.championships || b.wins - a.wins || a.name.localeCompare(b.name);
@@ -82,13 +97,13 @@ export const TeamsArchive: React.FC = () => {
 
   useEffect(() => {
     setShowAllHistoric(false);
-  }, [selectedTeam.id]);
+  }, [selectedTeam?.id]);
 
   const displayedHistoricalDrivers = showAllHistoric
     ? historicalDrivers
     : historicalDrivers.slice(0, 8);
 
-  const readableTeamColor = ensureReadableTextColor(selectedTeam.color);
+  const readableTeamColor = ensureReadableTextColor(selectedTeam?.color || '#00D2FF');
 
   const handleSelectTeam = (id: string) => {
     navigate(`/teams/${id}${location.search}`);
@@ -146,6 +161,16 @@ export const TeamsArchive: React.FC = () => {
     ],
     []
   );
+
+  if (!selectedTeam) {
+    return (
+      <div className="teams-archive-page w-full min-w-0">
+        <div className="bg-[#11151E]/90 border border-white/10 rounded-lg p-8 text-center font-mono text-xs text-slate-400">
+          {teamsLoading ? '// LOADING CONSTRUCTORS REGISTRY...' : '// NO CONSTRUCTORS AVAILABLE'}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="teams-archive-page w-full min-w-0">

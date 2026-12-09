@@ -31,10 +31,10 @@ const renderWithRouter = (ui: React.ReactElement, initialEntries = ['/drivers/co
 };
 
 describe('DriverComparison Component', () => {
-  it('renders head-to-head comparison title and driver selectors', () => {
+  it('renders head-to-head comparison title and driver selectors', async () => {
     renderWithRouter(<DriverComparison />);
 
-    expect(screen.getByRole('heading', { level: 1, name: /HEAD-TO-HEAD/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /HEAD-TO-HEAD/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/PRIMARY PILOT/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/OPPONENT PILOT/i)).toBeInTheDocument();
   });
@@ -42,7 +42,7 @@ describe('DriverComparison Component', () => {
   it('allows changing compared drivers and updates telemetry metrics', async () => {
     renderWithRouter(<DriverComparison />);
 
-    const driverASelect = screen.getByLabelText(/PRIMARY PILOT/i);
+    const driverASelect = await screen.findByLabelText(/PRIMARY PILOT/i);
     fireEvent.change(driverASelect, { target: { value: 'HAM' } });
 
     const driverBSelect = screen.getByLabelText(/OPPONENT PILOT/i);
@@ -54,10 +54,10 @@ describe('DriverComparison Component', () => {
     });
   });
 
-  it('toggles between raw and era-normalized mode', () => {
+  it('toggles between raw and era-normalized mode', async () => {
     renderWithRouter(<DriverComparison />);
 
-    const normalizedBtn = screen.getByRole('button', { name: /Era-Normalized/i });
+    const normalizedBtn = await screen.findByRole('button', { name: /Era-Normalized/i });
     fireEvent.click(normalizedBtn);
 
     expect(screen.getByText(/ERA-NORMALIZED CAREER TELEMETRY MATRIX/i)).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe('DriverComparison Component', () => {
   it('swaps drivers when swap button is clicked', async () => {
     renderWithRouter(<DriverComparison />);
 
-    const swapBtn = screen.getByLabelText(/Swap Drivers/i);
+    const swapBtn = await screen.findByLabelText(/Swap Drivers/i);
     fireEvent.click(swapBtn);
 
     await waitFor(() => {
@@ -87,7 +87,7 @@ describe('DriverComparison Component', () => {
   it('keeps initial dropdown options streamlined and filters full roster via search input', async () => {
     renderWithRouter(<DriverComparison />);
 
-    const driverASelect = screen.getByLabelText(/PRIMARY PILOT/i) as HTMLSelectElement;
+    const driverASelect = (await screen.findByLabelText(/PRIMARY PILOT/i)) as HTMLSelectElement;
     expect(driverASelect.options.length).toBeLessThan(150);
 
     const filterInput = screen.getByLabelText(/Filter dropdown pilots/i);

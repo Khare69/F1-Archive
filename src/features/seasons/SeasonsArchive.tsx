@@ -2,7 +2,8 @@ import React, { useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQueryState, parseAsStringLiteral } from 'nuqs';
 import type { ColumnDef } from '@tanstack/react-table';
-import { getAllSeasons, getSeasonByYear, getTeamById, getF1DBMetadata } from '../../data/dataService';
+import { getSeasonByYear, getTeamById } from '../../data/dataService';
+import { useSeasons, useTeams, useF1DBMetadata } from '../../hooks/useArchiveData';
 import type { Season } from '../../types/f1';
 import { StatCard } from '../../components/StatCard/StatCard';
 import { usePageMeta } from '../../hooks/usePageMeta';
@@ -32,8 +33,9 @@ export const SeasonsArchive: React.FC = () => {
   const { year: yearParam } = useParams<{ year?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const seasons = getAllSeasons();
-  const meta = getF1DBMetadata();
+  const { data: seasons, isLoading: seasonsLoading } = useSeasons();
+  useTeams();
+  const { data: meta } = useF1DBMetadata();
   const timelineTrackRef = useRef<HTMLDivElement>(null);
 
   // Validate year parameter or default to latest season
@@ -56,17 +58,23 @@ export const SeasonsArchive: React.FC = () => {
   );
 
   usePageMeta({
-    title: `${selectedSeason.year} Season — Formula 1 World Championship`,
-    description: `Inspect ${selectedSeason.year} Formula 1 championship standings, race progression, defining milestones, and cross-era points simulation.`,
-    canonicalPath: `/seasons/${selectedSeason.year}`,
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@type': 'SportsEvent',
-      name: `${selectedSeason.year} FIA Formula One World Championship`,
-      startDate: `${selectedSeason.year}-01-01`,
-      endDate: `${selectedSeason.year}-12-31`,
-      sport: 'Formula 1 Motor Racing'
-    }
+    title: selectedSeason
+      ? `${selectedSeason.year} Season — Formula 1 World Championship`
+      : 'Formula 1 Seasons Archive',
+    description: selectedSeason
+      ? `Inspect ${selectedSeason.year} Formula 1 championship standings, race progression, defining milestones, and cross-era points simulation.`
+      : 'Explore Formula 1 World Championship seasons from 1950 to 2026.',
+    canonicalPath: selectedSeason ? `/seasons/${selectedSeason.year}` : '/seasons',
+    jsonLd: selectedSeason
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'SportsEvent',
+          name: `${selectedSeason.year} FIA Formula One World Championship`,
+          startDate: `${selectedSeason.year}-01-01`,
+          endDate: `${selectedSeason.year}-12-31`,
+          sport: 'Formula 1 Motor Racing',
+        }
+      : undefined,
   });
 
   const chronologicalSeasons = useMemo(() => {
@@ -74,13 +82,13 @@ export const SeasonsArchive: React.FC = () => {
   }, [seasons]);
 
   const currentDecade = useMemo(() => {
-    const yr = selectedSeason.year;
+    const yr = selectedSeason?.year ?? 2026;
     const dec = DECADES.find(d => yr >= d.startYear && yr <= (d.targetYear || d.startYear + 9));
     return dec?.label || '2020s';
-  }, [selectedSeason.year]);
+  }, [selectedSeason?.year]);
 
   useEffect(() => {
-    if (timelineTrackRef.current) {
+    if (timelineTrackRef.current && selectedSeason) {
       const activeNode = timelineTrackRef.current.querySelector('.timeline-node.active') as HTMLElement;
       if (activeNode) {
         const container = timelineTrackRef.current;
@@ -92,7 +100,7 @@ export const SeasonsArchive: React.FC = () => {
         }
       }
     }
-  }, [selectedSeason.year]);
+  }, [selectedSeason]);
 
   const visibleSeasons = useMemo(() => {
     if (era === 'all') return seasons;
@@ -169,6 +177,16 @@ export const SeasonsArchive: React.FC = () => {
     ],
     []
   );
+
+  if (!selectedSeason) {
+    return (
+      <div className="seasons-archive-page w-full min-w-0">
+        <div className="bg-[#11151E]/90 border border-white/10 rounded-lg p-8 text-center font-mono text-xs text-slate-400">
+          {seasonsLoading ? '// LOADING SEASONS ARCHIVE...' : '// NO SEASONS AVAILABLE'}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="seasons-archive-page w-full min-w-0">

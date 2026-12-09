@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { FavoritesWidget } from '../FavoritesWidget';
 
@@ -9,15 +9,15 @@ describe('FavoritesWidget', () => {
     window.localStorage.clear();
   });
 
-  it('persists empty favorites when all default drivers and teams are removed', () => {
+  it('persists empty favorites when all default drivers and teams are removed', async () => {
     const { unmount } = render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <FavoritesWidget />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Max Verstappen')).toBeInTheDocument();
-    expect(screen.getByText('Scuderia Ferrari')).toBeInTheDocument();
+    expect(await screen.findByText('Max Verstappen')).toBeInTheDocument();
+    expect(await screen.findByText('Scuderia Ferrari')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Max Verstappen' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Lewis Hamilton' }));
@@ -43,7 +43,7 @@ describe('FavoritesWidget', () => {
     expect(screen.getByText('Constructors (0)')).toBeInTheDocument();
   });
 
-  it('migrates legacy slug IDs to canonical IDs so they can be removed, and links teams to /teams/:id', () => {
+  it('migrates legacy slug IDs to canonical IDs so they can be removed, and links teams to /teams/:id', async () => {
     window.localStorage.setItem('f1_favorite_drivers', JSON.stringify(['max-verstappen', 'VER']));
     window.localStorage.setItem('f1_favorite_teams', JSON.stringify(['red-bull', 'ferrari']));
 
@@ -53,8 +53,10 @@ describe('FavoritesWidget', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Drivers (1)')).toBeInTheDocument();
-    expect(screen.getByText('Constructors (2)')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Drivers (1)')).toBeInTheDocument();
+      expect(screen.getByText('Constructors (2)')).toBeInTheDocument();
+    });
 
     const ferrariLink = screen.getByRole('link', { name: /Scuderia Ferrari/i });
     expect(ferrariLink).toHaveAttribute('href', '/teams/ferrari');
@@ -66,7 +68,7 @@ describe('FavoritesWidget', () => {
     expect(screen.getByText('Drivers (0)')).toBeInTheDocument();
   });
 
-  it('recovers gracefully to defaults when localStorage contains malformed JSON', () => {
+  it('recovers gracefully to defaults when localStorage contains malformed JSON', async () => {
     window.localStorage.setItem('f1_favorite_drivers', '{not-valid-json');
     window.localStorage.setItem('f1_favorite_teams', '42');
 
@@ -76,9 +78,9 @@ describe('FavoritesWidget', () => {
       </MemoryRouter>
     );
 
+    expect(await screen.findByText('Max Verstappen')).toBeInTheDocument();
+    expect(await screen.findByText('Scuderia Ferrari')).toBeInTheDocument();
     expect(screen.getByText('Drivers (3)')).toBeInTheDocument();
     expect(screen.getByText('Constructors (3)')).toBeInTheDocument();
-    expect(screen.getByText('Max Verstappen')).toBeInTheDocument();
-    expect(screen.getByText('Scuderia Ferrari')).toBeInTheDocument();
   });
 });

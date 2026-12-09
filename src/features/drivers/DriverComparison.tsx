@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryStates, parseAsString, parseAsStringLiteral } from 'nuqs';
-import { useQuery } from '@tanstack/react-query';
-import { getAllDrivers, getDriverById, getTeamById } from '../../data/dataService';
+import { getDriverById, getTeamById } from '../../data/dataService';
+import { useDrivers, useTeams } from '../../hooks/useArchiveData';
+import { useTeammatesMap } from '../../services/archiveDataClient';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { exportPosterAsPng } from '../../utils/posterExport';
 import type { Driver } from '../../types/f1';
@@ -16,7 +17,8 @@ import { InsightBanner } from '../../components/ui/InsightBanner';
 import { InspectQueryButton } from '../../components/DevTools/InspectQueryButton';
 
 export const DriverComparison: React.FC = () => {
-  const drivers: Driver[] = useMemo(() => getAllDrivers(), []);
+  const { data: drivers, isLoading: driversLoading } = useDrivers();
+  useTeams();
   const [searchParams] = useSearchParams();
 
   // nuqs query state for d1, d2, and mode (leave d1/d2 nullable so legacy ?a=/ ?b= params work cleanly)
@@ -32,6 +34,9 @@ export const DriverComparison: React.FC = () => {
   const driverBId = d2 || searchParams.get('b');
 
   const { driverA, driverB } = useMemo(() => {
+    if (drivers.length === 0) {
+      return { driverA: undefined, driverB: undefined };
+    }
     const resolveDriver = (queryVal: string | null, fallbackId: string): Driver => {
       if (!queryVal) return getDriverById(fallbackId) || drivers[0];
       const clean = queryVal.trim().toLowerCase();
@@ -49,55 +54,67 @@ export const DriverComparison: React.FC = () => {
     };
   }, [drivers, driverAId, driverBId]);
 
-  const teamA = getTeamById(driverA.teamId);
-  const teamB = getTeamById(driverB.teamId);
+  const teamA = driverA ? getTeamById(driverA.teamId) : undefined;
+  const teamB = driverB ? getTeamById(driverB.teamId) : undefined;
 
   const colorA = teamA?.color || '#00D2FF';
   const colorB = teamB?.color || '#FF1E1E';
 
   // Zero-dependency SEO & JSON-LD Injection
   usePageMeta({
-    title: `${driverA.name} vs ${driverB.name} — Head-to-Head Benchmark`,
-    description: `Compare career telemetry, World Championships, Grand Prix victories, era-normalized points share, and mutual teammate battles between ${driverA.name} and ${driverB.name}.`,
-    canonicalPath: `/drivers/compare?d1=${driverA.id}&d2=${driverB.id}`,
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@type': 'SportsEvent',
-      name: `${driverA.name} vs ${driverB.name} Career Comparison`,
-      description: `Statistical head-to-head analysis between ${driverA.name} and ${driverB.name}`,
-      competitor: [
-        {
-          '@type': 'Person',
-          name: driverA.name,
-          nationality: driverA.country,
-          roleName: 'Formula 1 Driver',
-          birthDate: driverA.birthDate || driverA.dateOfBirth
-        },
-        {
-          '@type': 'Person',
-          name: driverB.name,
-          nationality: driverB.country,
-          roleName: 'Formula 1 Driver',
-          birthDate: driverB.birthDate || driverB.dateOfBirth
-        }
-      ]
-    }
+    title:
+      driverA && driverB
+        ? `${driverA.name} vs ${driverB.name} — Head-to-Head Benchmark`
+        : 'Driver Head-to-Head Comparison',
+    description:
+      driverA && driverB
+        ? `Compare career telemetry, World Championships, Grand Prix victories, era-normalized points share, and mutual teammate battles between ${driverA.name} and ${driverB.name}.`
+        : 'Compare Formula 1 driver careers, championships, wins, and mutual teammate head-to-head records.',
+    canonicalPath:
+      driverA && driverB
+        ? `/drivers/compare?d1=${driverA.id}&d2=${driverB.id}`
+        : '/drivers/compare',
+    jsonLd:
+      driverA && driverB
+        ? {
+            '@context': 'https://schema.org',
+            '@type': 'SportsEvent',
+            name: `${driverA.name} vs ${driverB.name} Career Comparison`,
+            description: `Statistical head-to-head analysis between ${driverA.name} and ${driverB.name}`,
+            competitor: [
+              {
+                '@type': 'Person',
+                name: driverA.name,
+                nationality: driverA.country,
+                roleName: 'Formula 1 Driver',
+                birthDate: driverA.birthDate || driverA.dateOfBirth,
+              },
+              {
+                '@type': 'Person',
+                name: driverB.name,
+                nationality: driverB.country,
+                roleName: 'Formula 1 Driver',
+                birthDate: driverB.birthDate || driverB.dateOfBirth,
+              },
+            ],
+          }
+        : undefined,
   });
 
   // Query lazy-loaded teammate records
-  const { data: teammatesMap } = useQuery<Record<string, RawTeammateH2HRecord>>({
-    queryKey: ['teammates_h2h'],
-    queryFn: async () => {
-      const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://localhost';
-      const res = await fetch(`${origin}/data/teammates.json`);
-      if (!res.ok) throw new Error('Failed to load teammate registry');
-      return res.json();
-    },
-    staleTime: Infinity,
-    gcTime: 24 * 60 * 60 * 1000
-  });
+  const { data: teammatesMap } = useTeammatesMap();
 
   const [isExportingPoster, setIsExportingPoster] = useState(false);
+
+  if (!driverA || !driverB) {
+    return (
+      <div className="driver-comparison-page w-full max-w-[1920px] mx-auto py-8">
+        <div className="border border-white/10 rounded-lg p-8 bg-[#11151E]/90 text-center font-mono text-xs text-slate-400">
+          {driversLoading ? '// LOADING DRIVER COMPARISON TELEMETRY...' : '// NO DRIVER RECORDS AVAILABLE'}
+        </div>
+      </div>
+    );
+  }
 
   const handleSelectA = (newId: string) => setParams({ d1: newId, a: null } as Record<string, string | null>);
   const handleSelectB = (newId: string) => setParams({ d2: newId, b: null } as Record<string, string | null>);
@@ -184,7 +201,7 @@ export const DriverComparison: React.FC = () => {
 
       {/* Teammate Head-to-Head Panel (When pilots shared a team) */}
       <TeammateH2HPanel
-        teammatesMap={teammatesMap}
+        teammatesMap={teammatesMap as Record<string, RawTeammateH2HRecord> | undefined}
         leftSlug={driverA.slug || driverA.id}
         rightSlug={driverB.slug || driverB.id}
         colorA={colorA}

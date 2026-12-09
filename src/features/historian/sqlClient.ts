@@ -7,6 +7,7 @@
 import type { EntityIndex, HistorianQueryResult } from './types';
 import type { WorkerInMessage, WorkerOutMessage } from './sqliteWorker';
 import { DEFAULT_ENTITY_INDEX } from './nlParser';
+import { resolveDataUrl } from '../../services/archiveDataClient';
 
 const COLD_START_TIMEOUT_MS = 15000;
 const QUERY_TIMEOUT_MS = 3000;
@@ -171,8 +172,9 @@ class SqlClient {
         this.terminateWorker('Web Worker encountered an unexpected error.');
       };
 
-      // Trigger eager initialization
-      this.worker.postMessage({ type: 'INIT', dbUrl: '/data/f1db-browser.sqlite' } satisfies WorkerInMessage);
+      // Trigger eager initialization with cache-busted ?v= URL when available
+      const dbUrl = resolveDataUrl('/data/f1db-browser.sqlite', { versioned: true });
+      this.worker.postMessage({ type: 'INIT', dbUrl } satisfies WorkerInMessage);
     }
     return this.worker;
   }
@@ -207,6 +209,13 @@ class SqlClient {
       pending.reject(new Error(reason));
     }
     this.pendingRequests.clear();
+  }
+
+  public resetForNewVersion(): void {
+    this.cachedEntities = null;
+    if (this.worker || this.readyPromise || this.isReady) {
+      this.terminateWorker('Archive dataset updated; reloading SQLite database.');
+    }
   }
 
   public async initDatabase(): Promise<void> {

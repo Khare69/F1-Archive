@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQueryState, parseAsStringLiteral, parseAsInteger } from 'nuqs';
-import { getAllCircuits, getCircuitById, getF1DBMetadata } from '../../data/dataService';
+import { getCircuitById } from '../../data/dataService';
+import { useCircuits, useF1DBMetadata } from '../../hooks/useArchiveData';
 import { StatCard } from '../../components/StatCard/StatCard';
 import { Track3DViewer } from './Track3DViewer';
 import { CornerDnaPanel } from './CornerDnaPanel';
@@ -25,8 +26,8 @@ export const CircuitsArchive: React.FC = () => {
   const { circuitId } = useParams<{ circuitId?: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const allCircuits = getAllCircuits();
-  const meta = getF1DBMetadata();
+  const { data: allCircuits, isLoading: circuitsLoading } = useCircuits();
+  const { data: meta } = useF1DBMetadata();
 
   // nuqs shareable URL state
   const [viewMode, setViewMode] = useQueryState(
@@ -52,7 +53,7 @@ export const CircuitsArchive: React.FC = () => {
     );
   }, [allCircuits]);
 
-  const selectedCircuit = getCircuitById(circuitId) || defaultCircuit!;
+  const selectedCircuit = getCircuitById(circuitId) || defaultCircuit;
 
   // Lazy circuit geometry fetch
   const { data: geometryData, isLoading: isLoadingGeometry } = useCircuitGeometry(selectedCircuit?.id);
@@ -74,14 +75,17 @@ export const CircuitsArchive: React.FC = () => {
   };
 
   // Curated corners vs. fallback apexes
-  const curatedCorners = useMemo(() => getCuratedCorners(selectedCircuit.id), [selectedCircuit.id]);
+  const curatedCorners = useMemo(
+    () => (selectedCircuit ? getCuratedCorners(selectedCircuit.id) : []),
+    [selectedCircuit]
+  );
   const isAutoDetected = curatedCorners.length === 0;
 
   const corners = useMemo(() => {
     if (curatedCorners.length > 0) return curatedCorners;
-    const coords = geometryData?.coordinates || selectedCircuit.trackCoordinates || [];
+    const coords = geometryData?.coordinates || selectedCircuit?.trackCoordinates || [];
     return buildFallbackApexMarkers(coords);
-  }, [curatedCorners, geometryData?.coordinates, selectedCircuit.trackCoordinates]);
+  }, [curatedCorners, geometryData?.coordinates, selectedCircuit?.trackCoordinates]);
 
   // Safe selected corner handling
   const selectedCornerNumber = useMemo(() => {
@@ -103,17 +107,29 @@ export const CircuitsArchive: React.FC = () => {
   };
 
   const poleRateLabel =
-    selectedCircuit.poleToWinRate != null ? `${selectedCircuit.poleToWinRate}%` : 'N/A';
+    selectedCircuit?.poleToWinRate != null ? `${selectedCircuit.poleToWinRate}%` : 'N/A';
   const poleRateSubtext =
-    selectedCircuit.racesWithRecordedPole && selectedCircuit.racesWithRecordedPole > 0
+    selectedCircuit?.racesWithRecordedPole && selectedCircuit.racesWithRecordedPole > 0
       ? `${selectedCircuit.poleToWinCount}/${selectedCircuit.racesWithRecordedPole} recorded GPs`
       : 'Sample size pending';
 
   usePageMeta({
-    title: `${selectedCircuit.name} (${selectedCircuit.country}) — Grand Prix Circuit Archive`,
-    description: `Explore ${selectedCircuit.name} 3D topography, elevation ribbon, official lap record, and corner DNA telemetry.`,
-    canonicalPath: `/circuits/${selectedCircuit.id}`
+    title: selectedCircuit
+      ? `${selectedCircuit.name} (${selectedCircuit.country}) — Grand Prix Circuit Archive`
+      : 'Grand Prix Circuit Archive',
+    description: selectedCircuit
+      ? `Explore ${selectedCircuit.name} 3D topography, elevation ribbon, official lap record, and corner DNA telemetry.`
+      : 'Explore Formula 1 circuits, 3D topography, elevation ribbons, and corner telemetry.',
+    canonicalPath: selectedCircuit ? `/circuits/${selectedCircuit.id}` : '/circuits',
   });
+
+  if (!selectedCircuit) {
+    return (
+      <div className="circuits-archive-page w-full min-w-0 text-slate-200 p-8 bg-[#11151E]/90 border border-white/10 rounded-lg text-center font-mono text-xs text-slate-400">
+        {circuitsLoading ? '// LOADING CIRCUITS REGISTRY...' : '// NO CIRCUITS AVAILABLE'}
+      </div>
+    );
+  }
 
   const activeCoordinates = geometryData?.coordinates || selectedCircuit.trackCoordinates;
 

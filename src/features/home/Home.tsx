@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy, ChevronRight, Activity, Zap, Flag, History } from 'lucide-react';
-import { getArchiveStats, getTeamById } from '../../data/dataService';
+import { getTeamById } from '../../data/dataService';
+import { useArchiveStats, useTeams } from '../../hooks/useArchiveData';
 import { DriverAvatar } from '../../components/ui/DriverAvatar';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { useDriverStandingsQuery } from '../../api/jolpicaClient';
@@ -13,7 +14,8 @@ import { InspectQueryButton } from '../../components/DevTools/InspectQueryButton
 import { LiveStatusBadge } from '../standings/LiveStatusBadge';
 
 export const Home: React.FC = () => {
-  const stats = getArchiveStats();
+  const { data: stats } = useArchiveStats();
+  useTeams();
   const { data: standingsData, isFetching: isFetchingStandings } = useDriverStandingsQuery('current');
   const topDrivers = standingsData?.data.standings?.slice(0, 10) || [];
   const standingsSource = standingsData?.source;
@@ -34,11 +36,13 @@ export const Home: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-crimson animate-pulse" />
               <span className="text-[11px] font-mono tracking-widest text-neutral-400 uppercase">
-                HISTORICAL TELEMETRY VAULT // 1950–2026 • F1DB SYNCED (v{stats.f1dbVersion})
+                HISTORICAL TELEMETRY VAULT // 1950–2026 • F1DB SYNCED (v{stats.f1dbVersion || '2026'})
               </span>
             </div>
             <div className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 border border-white/8 text-neutral-400">
-              {stats.seasonsCount} SEASONS • {stats.driversCount}+ DRIVERS • {stats.circuitsCount} CIRCUITS
+              {stats.seasonsCount > 0
+                ? `${stats.seasonsCount} SEASONS • ${stats.driversCount}+ DRIVERS • ${stats.circuitsCount} CIRCUITS`
+                : '77+ SEASONS • 900+ DRIVERS • 78+ CIRCUITS'}
             </div>
           </div>
 

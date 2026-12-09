@@ -146,7 +146,7 @@ export function configureOpenF1ThrottleMs(ms: number): void {
 function createAbortError(url?: string): UpstreamApiError {
   return new UpstreamApiError(
     url ? `Request aborted by caller at ${url}` : 'Request aborted by caller',
-    'NETWORK',
+    'ABORTED',
     url ? { url } : undefined
   );
 }

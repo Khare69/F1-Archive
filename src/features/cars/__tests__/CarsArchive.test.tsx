@@ -86,10 +86,10 @@ describe('CarsArchive Component', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders title, 5-era timeline bar, and team selectors', () => {
+  it('renders title, 5-era timeline bar, and team selectors', async () => {
     renderCarsArchive('/lab/ferrari');
 
-    expect(screen.getByText(/3D VEHICLE EVOLUTION LAB/i)).toBeInTheDocument();
+    expect(await screen.findByText(/3D VEHICLE EVOLUTION LAB/i)).toBeInTheDocument();
     expect(screen.getByText(/SELECT TECHNICAL ERA/i)).toBeInTheDocument();
     expect(screen.getByText(/SELECT CONSTRUCTOR LIVERY/i)).toBeInTheDocument();
 
@@ -124,7 +124,7 @@ describe('CarsArchive Component', () => {
   it('allows switching era and updates specification readout', async () => {
     renderCarsArchive('/lab/ferrari');
 
-    const era2004Btn = screen.getByRole('button', { name: /2004/i });
+    const era2004Btn = await screen.findByRole('button', { name: /2004/i });
     fireEvent.click(era2004Btn);
 
     await waitFor(() => {

@@ -1,32 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy, Award, ChevronRight } from 'lucide-react';
-import { resolveDataUrl } from '../../../services/archiveDataClient';
-
-interface HistoricalRace {
-  year: number;
-  round: number;
-  date: string;
-  name: string;
-  circuitId: string;
-  winnerName: string | null;
-  winnerConstructor: string | null;
-}
-
-interface HistoricalBirthday {
-  id: string;
-  name: string;
-  code: string;
-  birthDate: string;
-  country: string;
-  championships: number;
-  wins: number;
-}
-
-interface HistoricalEventsData {
-  races: HistoricalRace[];
-  birthdays: HistoricalBirthday[];
-}
+import {
+  useHistoricalEventsQuery,
+  type HistoricalRace,
+  type HistoricalBirthday,
+} from '../../../services/archiveDataClient';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -69,33 +48,9 @@ function parseMonthDay(isoDate?: string | null): { year: number; month: number; 
 }
 
 export const OnThisDayWidget: React.FC = () => {
-  const [data, setData] = useState<HistoricalEventsData | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const { data, isLoading } = useHistoricalEventsQuery();
 
-  useEffect(() => {
-    let isMounted = true;
-    fetch(resolveDataUrl('/data/historical-events.json'))
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to load historical events');
-        return res.json();
-      })
-      .then((json: HistoricalEventsData) => {
-        if (isMounted) {
-          setData(json);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        console.warn('[OnThisDay] Offline historical events fetch error:', err);
-        if (isMounted) setLoading(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="p-4 rounded-[4px] bg-[#11151E] border border-white/8 text-neutral-400 font-mono text-xs animate-pulse">
         ACCESSING 77 YEARS OF F1 CHRONOLOGY...

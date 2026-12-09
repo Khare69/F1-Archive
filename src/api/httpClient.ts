@@ -16,9 +16,41 @@ function isRetryableStatus(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
 }
 
+function isAbortError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    (err as { name?: unknown }).name === 'AbortError'
+  );
+}
+
+function sleepWithSignal(delayMs: number, signal: AbortSignal | undefined, url: string): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(new UpstreamApiError(`Request aborted by caller at ${url}`, 'ABORTED', { url }));
+  }
+  if (delayMs <= 0) {
+    return Promise.resolve();
+  }
+
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timerId);
+      reject(new UpstreamApiError(`Request aborted by caller at ${url}`, 'ABORTED', { url }));
+    };
+
+    const timerId = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /**
  * Robust JSON fetcher with runtime Zod validation, AbortController timeouts,
- * 429 rate-limit defense, and automatic retry on 502/503/504 gateway failures.
+ * abortable retry backoff, 429 rate-limit defense, and automatic retry on 502/503/504 gateway failures.
  */
 export async function fetchValidatedJson<T>(
   url: string,
@@ -32,6 +64,10 @@ export async function fetchValidatedJson<T>(
   let attempt = 0;
 
   while (true) {
+    if (options.signal?.aborted) {
+      throw new UpstreamApiError(`Request aborted by caller at ${url}`, 'ABORTED', { url });
+    }
+
     const controller = new AbortController();
     let isTimeout = false;
 
@@ -43,17 +79,12 @@ export async function fetchValidatedJson<T>(
     // Forward external signal if provided
     let unbindSignal: (() => void) | undefined;
     if (options.signal) {
-      if (options.signal.aborted) {
+      const onAbort = () => {
         clearTimeout(timeoutId);
         controller.abort();
-      } else {
-        const onAbort = () => {
-          clearTimeout(timeoutId);
-          controller.abort();
-        };
-        options.signal.addEventListener('abort', onAbort, { once: true });
-        unbindSignal = () => options.signal?.removeEventListener('abort', onAbort);
-      }
+      };
+      options.signal.addEventListener('abort', onAbort, { once: true });
+      unbindSignal = () => options.signal?.removeEventListener('abort', onAbort);
     }
 
     try {
@@ -75,7 +106,7 @@ export async function fetchValidatedJson<T>(
         if (isRetryableStatus(res.status) && attempt < maxRetries) {
           attempt++;
           const backoff = retryDelayMs * Math.pow(2, attempt - 1);
-          await new Promise((resolve) => setTimeout(resolve, backoff));
+          await sleepWithSignal(backoff, options.signal, url);
           continue;
         }
 
@@ -86,13 +117,23 @@ export async function fetchValidatedJson<T>(
         );
       }
 
+      const contentType =
+        typeof res.headers?.get === 'function' ? res.headers.get('content-type') : null;
+      if (contentType && contentType.toLowerCase().includes('text/html')) {
+        throw new UpstreamApiError(
+          `Expected JSON but received HTML (${contentType}) from ${url}`,
+          'INVALID_JSON',
+          { status: res.status, url }
+        );
+      }
+
       let rawJson: unknown;
       try {
         rawJson = await res.json();
       } catch (err) {
         throw new UpstreamApiError(
           `Invalid JSON response from ${url}: ${err instanceof Error ? err.message : String(err)}`,
-          'SCHEMA_DRIFT',
+          'INVALID_JSON',
           { status: res.status, url }
         );
       }
@@ -124,9 +165,9 @@ export async function fetchValidatedJson<T>(
       }
 
       // Check for AbortError from caller or network drop
-      if (err instanceof Error && err.name === 'AbortError') {
+      if (isAbortError(err)) {
         if (options.signal?.aborted) {
-          throw new UpstreamApiError(`Request aborted by caller at ${url}`, 'NETWORK', { url });
+          throw new UpstreamApiError(`Request aborted by caller at ${url}`, 'ABORTED', { url });
         }
         throw new UpstreamApiError(
           `Request timeout after ${timeoutMs}ms at ${url}`,
@@ -139,7 +180,7 @@ export async function fetchValidatedJson<T>(
       if (attempt < maxRetries) {
         attempt++;
         const backoff = retryDelayMs * Math.pow(2, attempt - 1);
-        await new Promise((resolve) => setTimeout(resolve, backoff));
+        await sleepWithSignal(backoff, options.signal, url);
         continue;
       }
 

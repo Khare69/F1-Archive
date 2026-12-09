@@ -15,6 +15,7 @@ import {
   JolpicaConstructorStandingsEnvelopeSchema,
   JolpicaRaceScheduleEnvelopeSchema
 } from './liveApiSchemas';
+import { resolveDataUrl } from '../services/archiveDataClient';
 
 const JOLPICA_BASE_URL = 'https://api.jolpi.ca/ergast/f1';
 const QUERY_STALE_TIME_MS = 5 * 60 * 1000; // 5 minutes
@@ -48,15 +49,6 @@ export type DriverStandingsResponse = QueryMetadata<DriverStandingsPayload>;
 export type ConstructorStandingsResponse = QueryMetadata<ConstructorStandingsPayload>;
 export type RaceScheduleResponse = QueryMetadata<RaceSchedulePayload>;
 
-function resolveUrl(relativePath: string): string {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'http://localhost';
-  const clean = relativePath.startsWith('/') ? relativePath : `/${relativePath}`;
-  return `${origin}${clean}`;
-}
-
 async function resolveArchiveYear(
   requestedYear: string,
   apiSeasonHint?: string | null,
@@ -74,7 +66,7 @@ async function resolveArchiveYear(
   }
 
   try {
-    const res = await fetch(resolveUrl('/data/index/seasons.json'), { signal });
+    const res = await fetch(resolveDataUrl('/data/index/seasons.json'), { signal });
     if (res.ok) {
       const seasons = (await res.json()) as Season[];
       if (Array.isArray(seasons) && seasons.length > 0) {
@@ -101,7 +93,7 @@ async function loadArchiveSeasonFile(
   if (!targetYear) return null;
 
   try {
-    const res = await fetch(resolveUrl(`/data/seasons/${targetYear}.json`), { signal });
+    const res = await fetch(resolveDataUrl(`/data/seasons/${targetYear}.json`), { signal });
     if (!res.ok) return null;
     return (await res.json()) as SeasonClassificationFile;
   } catch {
@@ -112,7 +104,7 @@ async function loadArchiveSeasonFile(
 async function loadCircuitsLookup(signal?: AbortSignal): Promise<Map<string, Circuit>> {
   const map = new Map<string, Circuit>();
   try {
-    const res = await fetch(resolveUrl('/data/index/circuits.json'), { signal });
+    const res = await fetch(resolveDataUrl('/data/index/circuits.json'), { signal });
     if (!res.ok) return map;
     const circuits = (await res.json()) as Circuit[];
     for (const c of circuits) {

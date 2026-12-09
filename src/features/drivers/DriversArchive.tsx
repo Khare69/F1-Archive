@@ -3,12 +3,18 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useQueryState, parseAsString, parseAsStringLiteral } from 'nuqs';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
-  getAllDrivers,
+  buildTeamLookupMaps,
+  findTeamInMap,
   getDriverById,
   getTeamById,
   getSeasonsWonByDriver,
-  getF1DBMetadata
 } from '../../data/dataService';
+import {
+  useDrivers,
+  useTeams,
+  useSeasons,
+  useF1DBMetadata,
+} from '../../hooks/useArchiveData';
 import type { Driver } from '../../types/f1';
 import { DriverAvatar } from '../../components/ui/DriverAvatar';
 import { StatCard } from '../../components/StatCard/StatCard';
@@ -21,8 +27,10 @@ export const DriversArchive: React.FC = () => {
   const { driverId } = useParams<{ driverId?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const allDrivers = getAllDrivers();
-  const meta = getF1DBMetadata();
+  const { data: allDrivers, isLoading: driversLoading } = useDrivers();
+  const { data: teams } = useTeams();
+  useSeasons();
+  const { data: meta } = useF1DBMetadata();
 
   const [filter, setFilter] = useQueryState(
     'filter',
@@ -117,10 +125,10 @@ export const DriversArchive: React.FC = () => {
       : undefined
   });
 
-  const driverTeam = getTeamById(selectedDriver.teamId);
+  const driverTeam = selectedDriver ? getTeamById(selectedDriver.teamId) : undefined;
   const teamColor = driverTeam?.color || '#00D2FF';
   const readableTeamColor = ensureReadableTextColor(teamColor);
-  const titlesWon = getSeasonsWonByDriver(selectedDriver.id);
+  const titlesWon = selectedDriver ? getSeasonsWonByDriver(selectedDriver.id) : [];
 
   const handleSelectDriver = (id: string) => {
     navigate(`/drivers/${id}${location.search}`);
@@ -139,15 +147,16 @@ export const DriversArchive: React.FC = () => {
     return pos;
   };
 
-  const driverTableColumns: ColumnDef<Driver>[] = useMemo(
-    () => [
+  const driverTableColumns: ColumnDef<Driver>[] = useMemo(() => {
+    const teamMaps = buildTeamLookupMaps(teams);
+    return [
       {
         accessorKey: 'number',
         header: '#',
         size: 50,
         cell: (info) => {
           const d = info.row.original;
-          const t = getTeamById(d.teamId);
+          const t = findTeamInMap(d.teamId, teamMaps.exactMap, teamMaps.normalizedMap, teamMaps.nameMap);
           return (
             <span
               className="font-telemetry font-bold text-xs"
@@ -163,7 +172,7 @@ export const DriversArchive: React.FC = () => {
         header: 'PILOT',
         cell: (info) => {
           const d = info.row.original;
-          const t = getTeamById(d.teamId);
+          const t = findTeamInMap(d.teamId, teamMaps.exactMap, teamMaps.normalizedMap, teamMaps.nameMap);
           return (
             <div className="flex items-center gap-2 min-w-0">
               <DriverAvatar
@@ -221,9 +230,18 @@ export const DriversArchive: React.FC = () => {
           return <span className="text-slate-600 font-telemetry">—</span>;
         },
       },
-    ],
-    []
-  );
+    ];
+  }, [teams]);
+
+  if (!selectedDriver) {
+    return (
+      <div className="drivers-archive-page w-full min-w-0">
+        <div className="bg-[#11151E]/90 border border-white/10 rounded-lg p-8 text-center font-mono text-xs text-slate-400">
+          {driversLoading ? '// LOADING DRIVERS REGISTRY...' : '// NO DRIVER RECORDS AVAILABLE'}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="drivers-archive-page w-full min-w-0">

@@ -39,7 +39,7 @@ jobs:
         id: check-release
         run: |
           LATEST_TAG=$(curl -s -H "User-Agent: F1-Archive-CI" https://api.github.com/repos/f1db/f1db/releases/latest | jq -r .tag_name // empty)
-          CURRENT_VERSION=$(jq -r .f1dbVersion src/data/generated/meta.json // empty)
+          CURRENT_VERSION=$(jq -r .f1dbVersion public/data/index/meta.json // empty)
           echo "Latest F1DB Release: $LATEST_TAG"
           echo "Current Archive Version: $CURRENT_VERSION"
 
@@ -75,6 +75,5 @@ jobs:
         with:
           name: f1db-generated-data
           path: |
-            src/data/generated/
             public/data/
           retention-days: 30

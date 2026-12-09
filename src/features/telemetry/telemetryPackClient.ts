@@ -4,13 +4,7 @@ import {
   type ValidatedTelemetryPack,
   type TelemetryCatalogItem,
 } from './telemetryPackSchema';
-
-function getOrigin(): string {
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return window.location.origin;
-  }
-  return 'http://localhost';
-}
+import { resolveDataUrl } from '../../services/archiveDataClient';
 
 /**
  * Static baseline catalog for fallback or synchronous hydration.
@@ -153,7 +147,7 @@ export function getVisibleTelemetryPacks(
  * Fetches and validates the telemetry pack catalog index.
  */
 export async function fetchTelemetryCatalog(): Promise<TelemetryCatalogItem[]> {
-  const url = `${getOrigin()}/data/telemetry/index.json`;
+  const url = resolveDataUrl('/data/telemetry/index.json');
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`Failed to load telemetry catalog (HTTP ${res.status})`);
@@ -171,7 +165,7 @@ export async function fetchTelemetryCatalog(): Promise<TelemetryCatalogItem[]> {
  * Fetches and validates a specific telemetry showdown pack.
  */
 export async function fetchTelemetryPack(slug: string): Promise<ValidatedTelemetryPack> {
-  const url = `${getOrigin()}/data/telemetry/${slug}.json`;
+  const url = resolveDataUrl(`/data/telemetry/${encodeURIComponent(slug)}.json`);
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`Failed to load telemetry pack '${slug}' (HTTP ${res.status})`);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { resolveDataUrl } from '../../services/archiveDataClient';
 
 export const CircuitGeometryPayloadSchema = z.object({
   circuitId: z.string(),
@@ -14,16 +15,8 @@ export const CircuitGeometryPayloadSchema = z.object({
 
 export type CircuitGeometryPayload = z.infer<typeof CircuitGeometryPayloadSchema>;
 
-function getOrigin(): string {
-  if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
-    return window.location.origin;
-  }
-  return 'http://localhost';
-}
-
 export async function fetchCircuitGeometry(circuitId: string): Promise<CircuitGeometryPayload> {
-  const origin = getOrigin();
-  const url = `${origin}/data/circuits/${encodeURIComponent(circuitId)}.json`;
+  const url = resolveDataUrl(`/data/circuits/${encodeURIComponent(circuitId)}.json`);
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`Failed to load circuit geometry for ${circuitId}: ${response.status} ${response.statusText}`);

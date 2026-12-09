@@ -5,7 +5,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, ContactShadows } from '@react-three/drei';
 import type CameraControlsImpl from 'camera-controls';
 import * as THREE from 'three';
-import { getAllTeams, getTeamById } from '../../data/dataService';
+import { getTeamById } from '../../data/dataService';
+import { useTeams } from '../../hooks/useArchiveData';
 import { InteractiveCarModel, type PartHoverInfo } from './InteractiveCarModel';
 import { CarStudioLighting } from './components/CarStudioLighting';
 import { usePreferencesContext } from '../../contexts/UserPreferencesContext';
@@ -80,7 +81,7 @@ const CarsWebGLGuard: React.FC<{ onLost: () => void; onRestored: () => void }> =
 export const CarsArchive: React.FC = () => {
   const { teamId } = useParams<{ teamId?: string }>();
   const navigate = useNavigate();
-  const teams = getAllTeams();
+  const { data: teams, isLoading: teamsLoading } = useTeams();
   const { hasReducedMotion } = usePreferencesContext();
 
   const [eraId, setEraId] = useQueryState('era', parseAsStringLiteral([
@@ -92,7 +93,7 @@ export const CarsArchive: React.FC = () => {
 
   const eraSpec = getCarEraSpec(eraId);
   const selectedTeam = getTeamById(teamId) || teams[0];
-  const activeCarName = getEraChassisLabel(eraSpec, selectedTeam);
+  const activeCarName = selectedTeam ? getEraChassisLabel(eraSpec, selectedTeam) : '';
 
   const [showAero, setShowAero] = useState(false);
   const [hoveredPart, setHoveredPart] = useState<PartHoverInfo | null>(null);
@@ -145,10 +146,26 @@ export const CarsArchive: React.FC = () => {
   const needsContinuousFrames = isAutoRotateActive || showAero || isInteracting;
 
   usePageMeta({
-    title: `${selectedTeam.name} (${eraSpec.yearLabel} ${eraSpec.title}) — 3D CAD Lab`,
-    description: `Inspect ${selectedTeam.name} across 75+ years of F1 technical eras: ${eraSpec.title}. Interactive 3D PBR vehicle model, aerodynamics and regulations.`,
-    canonicalPath: `/lab/${selectedTeam.id}`,
+    title: selectedTeam
+      ? `${selectedTeam.name} (${eraSpec.yearLabel} ${eraSpec.title}) — 3D CAD Lab`
+      : '3D Vehicle Evolution Lab',
+    description: selectedTeam
+      ? `Inspect ${selectedTeam.name} across 75+ years of F1 technical eras: ${eraSpec.title}. Interactive 3D PBR vehicle model, aerodynamics and regulations.`
+      : 'Explore Formula 1 technical eras in interactive 3D.',
+    canonicalPath: selectedTeam ? `/lab/${selectedTeam.id}` : '/lab',
   });
+
+  if (!selectedTeam) {
+    return (
+      <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#090B10] py-6 text-white">
+        <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
+          <div className="rounded-lg border border-white/10 bg-[#11151E] p-8 text-center font-mono text-xs text-slate-400">
+            {teamsLoading ? '// INITIALIZING 3D VEHICLE LAB...' : '// NO CONSTRUCTOR TELEMETRY FOUND'}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#090B10] py-6 text-white">

@@ -3,7 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useQueryStates, parseAsString, parseAsBoolean, parseAsStringLiteral } from 'nuqs';
 import { useCircuitGeometry } from '../circuits/circuitGeometryClient';
-import type { TelemetryShowdown, StrategySessionData } from '../../types/telemetry';
+import { useStrategySessionQuery } from '../../services/archiveDataClient';
+import type { TelemetryShowdown } from '../../types/telemetry';
 import { GhostLapViewer3D, type PlaybackHandle } from './components/GhostLapViewer3D';
 import { TelemetryTraceChart } from './components/TelemetryTraceChart';
 import { TransportControls } from './components/TransportControls';
@@ -152,15 +153,7 @@ export const TelemetryHub: React.FC = () => {
   );
 
   // Load strategy dataset
-  const { data: strategyData } = useQuery<StrategySessionData>({
-    queryKey: ['strategy_data', activeSlug],
-    queryFn: async () => {
-      const res = await fetch(`/data/telemetry/strategy-${activeSlug}.json`);
-      if (!res.ok) throw new Error(`Failed to load strategy data: ${activeSlug}`);
-      return res.json();
-    },
-    enabled: Boolean(activeSlug),
-  });
+  const { data: strategyData } = useStrategySessionQuery(activeSlug);
 
   const activeShowdown = (customPack || showdown) as TelemetryShowdown | undefined;
 

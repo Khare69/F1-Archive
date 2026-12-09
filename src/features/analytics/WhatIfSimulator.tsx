@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useSeasonClassificationQuery } from '../../services/archiveDataClient';
 import {
   SCORING_PRESETS,
   HISTORICAL_BEST_N,
@@ -7,7 +7,6 @@ import {
   type ScoringPresetId,
   type WhatIfScoringOptions
 } from './whatIfScoring';
-import type { SeasonClassificationFile } from '../../types/f1';
 import { ExperimentalBadge } from '../../components/ui/ExperimentalBadge';
 import { CopyShareLinkButton } from '../../components/ui/CopyShareLinkButton';
 import { useQueryStates, parseAsString, parseAsBoolean } from 'nuqs';
@@ -54,15 +53,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ year }) => {
   };
 
   // Fetch season classification JSON
-  const { data: seasonData, isLoading, error } = useQuery<SeasonClassificationFile>({
-    queryKey: ['season_classification', year],
-    queryFn: async () => {
-      const res = await fetch(`/data/seasons/${year}.json`);
-      if (!res.ok) throw new Error(`Could not load classification for ${year}`);
-      return res.json();
-    },
-    staleTime: 24 * 60 * 60 * 1000
-  });
+  const { data: seasonData, isLoading, error } = useSeasonClassificationQuery(year);
 
   const hasHistoricalDrops = Boolean(HISTORICAL_BEST_N[year]);
   const hasSprintsInSeason = useMemo(() => {

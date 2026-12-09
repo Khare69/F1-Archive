@@ -15,6 +15,7 @@ import {
 } from './geometry/circuitRibbonBuilder';
 import { useDisposableResource } from '../../hooks/useDisposableResource';
 import { Track2DMap, type CornerMarkerItem } from './Track2DMap';
+import { fetchCircuitSpline } from '../../services/archiveDataClient';
 
 function parseElevationDeltaMeters(raw?: string | null): number | null {
   if (!raw) return null;
@@ -353,11 +354,11 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
     if (!cId) return;
 
     let isCancelled = false;
-    fetch(`/data/circuits/${encodeURIComponent(cId)}.json`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetchCircuitSpline(cId)
       .then((data) => {
-        if (!isCancelled && data?.coordinates && data.coordinates.length >= 4) {
-          setFetchedEntry({ circuitId: cId, coords: data.coordinates });
+        const coords = (data as { coordinates?: [number, number, number][] } | null)?.coordinates;
+        if (!isCancelled && coords && coords.length >= 4) {
+          setFetchedEntry({ circuitId: cId, coords });
         }
       })
       .catch(() => {});

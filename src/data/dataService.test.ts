@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import {
+  ensureArchiveDataLoaded,
   getAllTeams,
   getTeamById,
   getTeamDrivers,
@@ -13,6 +14,10 @@ import {
 } from './dataService';
 
 describe('DataService Queries & Integrity', () => {
+  beforeAll(async () => {
+    await ensureArchiveDataLoaded();
+  });
+
   it('should retrieve all teams correctly', () => {
     const teams = getAllTeams();
     expect(teams.length).toBeGreaterThanOrEqual(10);
