@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   getSectorAnchoredDistanceFraction,
   interpolateTelemetryAtTime,
+  interpolateTelemetryAtDistance,
+  computeGhostTelemetryFrame,
   filterGreenFlagLaps,
   calculateFuelCorrection,
   calculateTyreDegradationSlope,
@@ -237,6 +239,82 @@ describe('Telemetry Mathematics Engine', () => {
       expect(inferPackProvenance('madrid-2026-sim-alo-vs-sai')).toBe('experimental_simulation');
       expect(inferPackProvenance('silverstone-2024-ham-vs-ver')).toBe('historical_verified');
       expect(inferPackProvenance('live-openf1-spa')).toBe('live_openf1');
+    });
+  });
+
+  describe('interpolateTelemetryAtDistance & computeGhostTelemetryFrame', () => {
+    const samplesA: TelemetrySample[] = [
+      { distanceFraction: 0.0, distanceMeters: 0, elapsedTime: 0.0, speed: 300, throttle: 100, brake: 0, gear: 8 },
+      { distanceFraction: 0.5, distanceMeters: 2500, elapsedTime: 39.5, speed: 200, throttle: 50, brake: 20, gear: 5 },
+      { distanceFraction: 1.0, distanceMeters: 5000, elapsedTime: 80.0, speed: 310, throttle: 100, brake: 0, gear: 8 },
+    ];
+    const samplesB: TelemetrySample[] = [
+      { distanceFraction: 0.0, distanceMeters: 0, elapsedTime: 0.0, speed: 295, throttle: 100, brake: 0, gear: 8 },
+      { distanceFraction: 0.5, distanceMeters: 2500, elapsedTime: 40.0, speed: 195, throttle: 45, brake: 25, gear: 5 },
+      { distanceFraction: 1.0, distanceMeters: 5000, elapsedTime: 81.0, speed: 305, throttle: 100, brake: 0, gear: 8 },
+    ];
+
+    it('interpolates elapsedTime accurately by distanceFraction', () => {
+      const midB = interpolateTelemetryAtDistance(samplesB, 0.25);
+      expect(midB.elapsedTime).toBeCloseTo(20.0, 3);
+      expect(midB.distanceFraction).toBeCloseTo(0.25, 3);
+    });
+
+    it('computes equal-distance delta (negative = Driver A ahead) during live playback and scrub', () => {
+      // At t = 39.5s, Driver A is at d=0.50 while Driver B is behind (reached 0.50 at t=40.0s) -> delta = -0.50s
+      const liveFrame = computeGhostTelemetryFrame({
+        samplesA,
+        samplesB,
+        sector1TimeA: 26,
+        sector2TimeA: 27,
+        totalLapA: 80,
+        sector1TimeB: 26.5,
+        sector2TimeB: 27,
+        totalLapB: 81,
+        sectorBoundaries: [0.33, 0.67, 1],
+        playbackTime: 39.5,
+        scrubDistFraction: null,
+      });
+      expect(liveFrame.dA).toBeCloseTo(0.5, 3);
+      expect(liveFrame.dB).toBeLessThan(0.5);
+      expect(liveFrame.deltaSeconds).toBeCloseTo(-0.5, 2);
+
+      // During distance scrub at u = 0.50, both cars sit at 0.50 and delta = 39.5 - 40.0 = -0.50s
+      const scrubFrame = computeGhostTelemetryFrame({
+        samplesA,
+        samplesB,
+        sector1TimeA: 26,
+        sector2TimeA: 27,
+        totalLapA: 80,
+        sector1TimeB: 26.5,
+        sector2TimeB: 27,
+        totalLapB: 81,
+        sectorBoundaries: [0.33, 0.67, 1],
+        playbackTime: 10.0,
+        scrubDistFraction: 0.5,
+      });
+      expect(scrubFrame.dA).toBeCloseTo(0.5, 3);
+      expect(scrubFrame.dB).toBeCloseTo(0.5, 3);
+      expect(scrubFrame.deltaSeconds).toBeCloseTo(-0.5, 3);
+    });
+
+    it('reports final lap gap after faster Driver A finishes while Driver B is still on lap', () => {
+      const finishFrame = computeGhostTelemetryFrame({
+        samplesA,
+        samplesB,
+        sector1TimeA: 26,
+        sector2TimeA: 27,
+        totalLapA: 80,
+        sector1TimeB: 26.5,
+        sector2TimeB: 27,
+        totalLapB: 81,
+        sectorBoundaries: [0.33, 0.67, 1],
+        playbackTime: 80.5,
+        scrubDistFraction: null,
+      });
+      expect(finishFrame.dA).toBe(1.0);
+      expect(finishFrame.dB).toBeLessThan(1.0);
+      expect(finishFrame.deltaSeconds).toBeCloseTo(-1.0, 2);
     });
   });
 });

@@ -1,8 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { motion, useReducedMotion } from 'motion/react';
 import { Search, HelpCircle, Menu, X, ChevronDown } from 'lucide-react';
-import { useExperienceMode } from '../../contexts/ExperienceModeContext';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -46,9 +44,16 @@ const isTelemetryActive = (pathname: string): boolean => {
 export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShortcuts }) => {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const shouldReduceMotion = useReducedMotion();
   const { pathname } = location;
-  const { mode, setMode } = useExperienceMode();
+
+  const isMacPlatform = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    return /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+  }, []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -65,6 +70,8 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
   const labActive = pathname === '/lab' || pathname.startsWith('/lab/');
   const historianActive = pathname === '/historian' || pathname.startsWith('/historian/');
   const homeActive = pathname === '/';
+  const searchShortcutLabel = isMacPlatform ? '⌘ K' : 'Ctrl K';
+  const searchAriaHint = isMacPlatform ? 'Cmd+K' : 'Ctrl+K';
 
   return (
     <header className="sticky top-0 z-40 h-14 bg-canvas/90 backdrop-blur-md border-b border-white/10">
@@ -103,13 +110,12 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               }`}
             >
               Home
-              {homeActive && (
-                <motion.div
-                  layoutId={shouldReduceMotion ? undefined : 'active-hub-indicator'}
-                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-crimson"
-                  transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-                />
-              )}
+              <span
+                aria-hidden="true"
+                className={`absolute bottom-0 left-0 right-0 h-[2px] bg-crimson origin-center transition-all duration-200 ${
+                  homeActive ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+                }`}
+              />
             </Link>
           </div>
 
@@ -126,13 +132,12 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               }`}
             >
               Archive
-              {archiveActive && (
-                <motion.div
-                  layoutId={shouldReduceMotion ? undefined : 'active-hub-indicator'}
-                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-crimson"
-                  transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-                />
-              )}
+              <span
+                aria-hidden="true"
+                className={`absolute bottom-0 left-0 right-0 h-[2px] bg-crimson origin-center transition-all duration-200 ${
+                  archiveActive ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+                }`}
+              />
             </Link>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -176,20 +181,20 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               to="/telemetry"
               data-testid="hub-nav-item"
               aria-current={telemetryActive ? 'page' : undefined}
-              className={`relative flex items-center h-full pl-2.5 xl:pl-3 pr-1 text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
+              className={`relative flex items-center gap-1 h-full pl-2.5 xl:pl-3 pr-1 text-xs font-mono uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
                 telemetryActive
                   ? 'text-white font-bold active'
                   : 'text-neutral-400 hover:text-white'
               }`}
             >
-              Telemetry <span className="hidden xl:inline">&amp; Strategy</span>
-              {telemetryActive && (
-                <motion.div
-                  layoutId={shouldReduceMotion ? undefined : 'active-hub-indicator'}
-                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-crimson"
-                  transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-                />
-              )}
+              <span>Telemetry</span>{' '}
+              <span className="hidden xl:inline">&amp; Strategy</span>
+              <span
+                aria-hidden="true"
+                className={`absolute bottom-0 left-0 right-0 h-[2px] bg-crimson origin-center transition-all duration-200 ${
+                  telemetryActive ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+                }`}
+              />
             </Link>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -228,13 +233,12 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               }`}
             >
               3D Lab
-              {labActive && (
-                <motion.div
-                  layoutId={shouldReduceMotion ? undefined : 'active-hub-indicator'}
-                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-crimson"
-                  transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-                />
-              )}
+              <span
+                aria-hidden="true"
+                className={`absolute bottom-0 left-0 right-0 h-[2px] bg-crimson origin-center transition-all duration-200 ${
+                  labActive ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+                }`}
+              />
             </Link>
           </div>
 
@@ -251,81 +255,30 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
               }`}
             >
               SQL Historian
-              {historianActive && (
-                <motion.div
-                  layoutId={shouldReduceMotion ? undefined : 'active-hub-indicator'}
-                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-crimson"
-                  transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-                />
-              )}
+              <span
+                aria-hidden="true"
+                className={`absolute bottom-0 left-0 right-0 h-[2px] bg-crimson origin-center transition-all duration-200 ${
+                  historianActive ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+                }`}
+              />
             </Link>
           </div>
         </nav>
 
         {/* Right Actions */}
         <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
-          {/* Audience Depth Mode Switcher (Learn | Pro | Dev) */}
-          <div
-            role="group"
-            aria-label="Audience Depth Mode"
-            className="flex items-center p-0.5 rounded-[4px] bg-[#11151E] border border-white/10 text-[10px] font-mono tracking-wider whitespace-nowrap shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => setMode('beginner')}
-              aria-pressed={mode === 'beginner'}
-              data-testid="mode-btn-beginner"
-              title="Learn Mode (Beginner glossary & insights)"
-              className={`px-2 py-1 rounded-[3px] whitespace-nowrap transition-colors ${
-                mode === 'beginner'
-                  ? 'bg-crimson text-white font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-            >
-              Learn
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('enthusiast')}
-              aria-pressed={mode === 'enthusiast'}
-              data-testid="mode-btn-enthusiast"
-              title="Pro Mode (Telemetry & data-rich analytics)"
-              className={`px-2 py-1 rounded-[3px] whitespace-nowrap transition-colors ${
-                mode === 'enthusiast'
-                  ? 'bg-white/15 text-white font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-            >
-              Pro
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('developer')}
-              aria-pressed={mode === 'developer'}
-              data-testid="mode-btn-developer"
-              title="Dev Mode (Architecture & inspect query)"
-              className={`px-2 py-1 rounded-[3px] whitespace-nowrap transition-colors ${
-                mode === 'developer'
-                  ? 'bg-white/15 text-white font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-            >
-              Dev
-            </button>
-          </div>
-
           {onOpenSearch && (
             <button
               type="button"
               className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#11151E] hover:bg-[#181D28] border border-white/10 hover:border-white/20 text-xs text-neutral-300 font-mono whitespace-nowrap shrink-0 transition-colors"
               onClick={onOpenSearch}
-              aria-label="Search database (Ctrl+K)"
-              title="Search Archive (Ctrl+K)"
+              aria-label={`Search database (${searchAriaHint})`}
+              title={`Search Archive (${searchAriaHint})`}
             >
               <Search className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
               <span className="hidden lg:inline text-xs whitespace-nowrap">Search...</span>
               <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-neutral-400 bg-white/5 border border-white/10 rounded whitespace-nowrap shrink-0">
-                Ctrl K
+                {searchShortcutLabel}
               </kbd>
             </button>
           )}
@@ -342,11 +295,6 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
             </button>
           )}
 
-          <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.03] border border-white/5 font-mono text-[10px] text-neutral-400 whitespace-nowrap shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            <span>RACE CONTROL // ONLINE</span>
-          </div>
-
           {/* Mobile Menu Toggle */}
           <button
             type="button"
@@ -362,49 +310,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onOpenSearch, onOpenShor
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-x-0 top-14 bg-[#11151E] border-b border-white/10 backdrop-blur-xl p-4 flex flex-col gap-3 shadow-2xl z-50">
-          <div className="flex items-center justify-between pb-2 border-b border-white/10">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
-              Depth Mode
-            </span>
-            <div
-              role="group"
-              aria-label="Mobile Audience Depth Mode"
-              className="flex items-center p-0.5 rounded-[4px] bg-[#11151E] border border-white/10 text-[10px] font-mono tracking-wider"
-            >
-              <button
-                type="button"
-                onClick={() => setMode('beginner')}
-                aria-pressed={mode === 'beginner'}
-                className={`px-2 py-1 rounded-[3px] transition-colors ${
-                  mode === 'beginner' ? 'bg-crimson text-white font-bold' : 'text-neutral-400'
-                }`}
-              >
-                Learn
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('enthusiast')}
-                aria-pressed={mode === 'enthusiast'}
-                className={`px-2 py-1 rounded-[3px] transition-colors ${
-                  mode === 'enthusiast' ? 'bg-white/15 text-white font-bold' : 'text-neutral-400'
-                }`}
-              >
-                Pro
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('developer')}
-                aria-pressed={mode === 'developer'}
-                className={`px-2 py-1 rounded-[3px] transition-colors ${
-                  mode === 'developer' ? 'bg-white/15 text-white font-bold' : 'text-neutral-400'
-                }`}
-              >
-                Dev
-              </button>
-            </div>
-          </div>
-
+        <div className="md:hidden fixed inset-x-0 top-14 max-h-[calc(100dvh-3.5rem)] overflow-y-auto bg-[#11151E] border-b border-white/10 backdrop-blur-xl p-4 flex flex-col gap-3 shadow-2xl z-50">
           <Link
             to="/"
             className={`px-3 py-2 rounded text-sm font-mono uppercase tracking-wider ${

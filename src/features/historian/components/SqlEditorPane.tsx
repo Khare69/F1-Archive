@@ -10,7 +10,7 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { EditorView, keymap } from '@codemirror/view';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { basicSetup } from 'codemirror';
 import { sql, SQLite } from '@codemirror/lang-sql';
 
@@ -80,6 +80,8 @@ export const SqlEditorPane: React.FC<SqlEditorPaneProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const editableCompartmentRef = useRef<Compartment>(new Compartment());
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onRunRef = useRef(onRun);
   const onChangeRef = useRef(onChange);
   const [copied, setCopied] = useState(false);
@@ -103,7 +105,7 @@ export const SqlEditorPane: React.FC<SqlEditorPaneProps> = ({
         basicSetup,
         sql({ dialect: SQLite }),
         f1Theme,
-        EditorView.editable.of(!readOnly),
+        editableCompartmentRef.current.of(EditorView.editable.of(!readOnly)),
         keymap.of([
           {
             key: 'Mod-Enter',
@@ -128,12 +130,26 @@ export const SqlEditorPane: React.FC<SqlEditorPaneProps> = ({
     viewRef.current = view;
 
     return () => {
+      if (copiedTimerRef.current) {
+        clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
       view.destroy();
       viewRef.current = null;
     };
     // Initialize once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Reconfigure CodeMirror editable state when readOnly changes
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view) {
+      view.dispatch({
+        effects: editableCompartmentRef.current.reconfigure(EditorView.editable.of(!readOnly))
+      });
+    }
+  }, [readOnly]);
 
   // Synchronize external value updates without resetting cursor
   useEffect(() => {
@@ -153,12 +169,21 @@ export const SqlEditorPane: React.FC<SqlEditorPaneProps> = ({
     onRun(currentSql);
   }, [onRun, value]);
 
-  const handleCopyClick = useCallback(() => {
+  const handleCopyClick = useCallback(async () => {
     const currentSql = viewRef.current ? viewRef.current.state.doc.toString() : value;
-    if (navigator?.clipboard) {
-      navigator.clipboard.writeText(currentSql);
+    if (!navigator?.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(currentSql);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copiedTimerRef.current) {
+        clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        copiedTimerRef.current = null;
+      }, 2000);
+    } catch {
+      setCopied(false);
     }
   }, [value]);
 

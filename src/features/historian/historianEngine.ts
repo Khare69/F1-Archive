@@ -1,6 +1,6 @@
 /**
  * F1 // ARCHIVE — Race Historian Query Engine Facade
- * Provides clean async query execution over authentic SQLite-WASM and Tier 2 backend.
+ * Provides clean async query execution over authentic SQLite-WASM.
  * Zero hardcoded JSON datasets, zero mock results.
  */
 
@@ -87,7 +87,7 @@ export async function executeNaturalLanguageQuery(
       rows: [],
       rowCount: 0,
       executionTimeMs: 0,
-      source: options.mode === 'tier2_backend' ? 'tier2_backend' : 'sqlite_wasm',
+      source: 'sqlite_wasm',
       chartType: 'table',
       suggestions: parsed.suggestions
     };

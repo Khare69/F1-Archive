@@ -103,4 +103,26 @@ describe('SearchPalette (cmdk + Fuse.js lazy index)', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/drivers/compare?d1=VER&d2=HAM');
     expect(handleClose).toHaveBeenCalled();
   });
+
+  it('passes the search query via ?q= when clicking Ask SQL Historian on empty matches', async () => {
+    const handleClose = vi.fn();
+    render(
+      <MemoryRouter>
+        <SearchPalette isOpen={true} onClose={handleClose} />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(isSearchIndexLoaded()).toBe(true);
+    });
+
+    const input = screen.getByPlaceholderText(/search archive/i);
+    fireEvent.change(input, { target: { value: 'who won most monaco gps' } });
+
+    const askBtn = await screen.findByRole('button', { name: /Ask SQL Historian/i });
+    fireEvent.click(askBtn);
+
+    expect(mockNavigate).toHaveBeenCalledWith('/historian?q=who%20won%20most%20monaco%20gps');
+    expect(handleClose).toHaveBeenCalled();
+  });
 });

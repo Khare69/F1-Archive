@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   HISTORIAN_PRESETS,
   executePreset,
@@ -7,7 +7,8 @@ import {
   executeNaturalLanguageQuery,
   executeCompiledQuery,
   type CompiledVisualQuery,
-  type HistorianQueryResult
+  type HistorianQueryResult,
+  type QueryResultColumn
 } from './historianEngine';
 import { DEFAULT_ENTITY_INDEX, formatSqlWithBoundParamsForDisplay } from './nlParser';
 import { sqlClient } from './sqlClient';
@@ -33,15 +34,38 @@ const QUICK_RADIO_PROMPTS = [
   'Top 10 all-time Grand Prix winners'
 ];
 
+const ORDINAL_OR_DATE_KEY_RE = /^(pos|position|rank|year|round|grid|season)$/i;
+
+/**
+ * Selects the best categorical label column and quantitative metric column
+ * for bar charts and PNG poster exports, skipping ordinal/year columns.
+ */
+export function pickHistorianChartColumns(columns: QueryResultColumn[]): {
+  labelCol?: QueryResultColumn;
+  numericCol?: QueryResultColumn;
+} {
+  if (columns.length === 0) return {};
+  const labelCol =
+    columns.find((c) => c.type !== 'number' && c.type !== 'boolean') || columns[0];
+  const numericCol =
+    [...columns]
+      .reverse()
+      .find((c) => c.type === 'number' && !ORDINAL_OR_DATE_KEY_RE.test(c.key)) ||
+    columns.find((c) => c.type === 'number' && c.key !== labelCol.key) ||
+    columns.find((c) => c.key !== labelCol.key) ||
+    columns[1] ||
+    columns[0];
+  return { labelCol, numericCol };
+}
+
 export const RaceHistorian: React.FC = () => {
   const { isDeveloper } = useExperienceMode();
+  const [searchParams] = useSearchParams();
   const [naturalInput, setNaturalInput] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [activeViewMode, setActiveViewMode] = useState<'chart' | 'table'>('table');
   const [showSqlEditor, setShowSqlEditor] = useState<boolean>(isDeveloper);
   const [entities, setEntities] = useState<EntityIndex>(DEFAULT_ENTITY_INDEX);
-  const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
-  const [isProbingBackend, setIsProbingBackend] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -67,6 +91,8 @@ export const RaceHistorian: React.FC = () => {
   }));
 
   const latestRequestIdRef = useRef<number>(0);
+  const manualViewOverrideRef = useRef<boolean>(false);
+  const lastRetryRef = useRef<(() => void) | null>(null);
 
   // Populate live entity dropdowns from SQLite-WASM
   useEffect(() => {
@@ -86,39 +112,6 @@ export const RaceHistorian: React.FC = () => {
     };
   }, []);
 
-  // Tier 2 Backend Detection: strictly gated behind VITE_HISTORIAN_API_URL
-  useEffect(() => {
-    const backendUrl = import.meta.env.VITE_HISTORIAN_API_URL;
-    if (!backendUrl) return;
-
-    let isMounted = true;
-    setIsProbingBackend(true);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-
-    fetch(`${backendUrl}/health`, { signal: controller.signal })
-      .then((res) => res.json())
-      .then((data) => {
-        if (isMounted && data.status === 'ok') {
-          setIsBackendConnected(true);
-        }
-      })
-      .catch(() => {
-        // Backend offline or unreachable: gracefully remain in Tier 1
-      })
-      .finally(() => {
-        clearTimeout(timeoutId);
-        if (isMounted) setIsProbingBackend(false);
-      });
-
-    return () => {
-      isMounted = false;
-      controller.abort();
-      clearTimeout(timeoutId);
-    };
-  }, []);
-
   // Filtered preset chips
   const filteredPresets = useMemo(() => {
     if (activeCategory === 'all') return HISTORIAN_PRESETS;
@@ -129,6 +122,7 @@ export const RaceHistorian: React.FC = () => {
 
   const runNaturalQuery = useCallback(async (queryText: string) => {
     if (!queryText.trim()) return;
+    lastRetryRef.current = () => runNaturalQuery(queryText);
     const reqId = ++latestRequestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
@@ -137,6 +131,9 @@ export const RaceHistorian: React.FC = () => {
       const res = await executeNaturalLanguageQuery(queryText);
       if (reqId === latestRequestIdRef.current) {
         setQueryResult(res);
+        if (!manualViewOverrideRef.current) {
+          setActiveViewMode(res.chartType === 'bar' ? 'chart' : 'table');
+        }
         if (res.status !== 'unrecognized' && res.sql) {
           const displaySql = formatSqlWithBoundParamsForDisplay(res.sql, res.params || []);
           setEditorSql(displaySql);
@@ -155,6 +152,8 @@ export const RaceHistorian: React.FC = () => {
   }, []);
 
   const handleRunVisualQuery = useCallback(async (compiled: CompiledVisualQuery) => {
+    lastRetryRef.current = () => handleRunVisualQuery(compiled);
+    manualViewOverrideRef.current = false;
     const reqId = ++latestRequestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
@@ -164,6 +163,9 @@ export const RaceHistorian: React.FC = () => {
       const res = await executeCompiledQuery(compiled);
       if (reqId === latestRequestIdRef.current) {
         setQueryResult(res);
+        if (!manualViewOverrideRef.current) {
+          setActiveViewMode(res.chartType === 'bar' ? 'chart' : 'table');
+        }
       }
     } catch (err: unknown) {
       if (reqId === latestRequestIdRef.current) {
@@ -181,6 +183,7 @@ export const RaceHistorian: React.FC = () => {
     const preset = HISTORIAN_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
 
+    lastRetryRef.current = () => handleSelectPreset(presetId);
     setNaturalInput(preset.naturalPrompt);
     setEditorSql(preset.sql);
     const reqId = ++latestRequestIdRef.current;
@@ -191,6 +194,9 @@ export const RaceHistorian: React.FC = () => {
       const res = await executePreset(preset.id);
       if (reqId === latestRequestIdRef.current) {
         setQueryResult(res);
+        if (!manualViewOverrideRef.current) {
+          setActiveViewMode(res.chartType === 'bar' ? 'chart' : 'table');
+        }
       }
     } catch (err: unknown) {
       if (reqId === latestRequestIdRef.current) {
@@ -206,6 +212,8 @@ export const RaceHistorian: React.FC = () => {
 
   const handleRunRawSql = useCallback(async (sqlToRun: string) => {
     if (!sqlToRun.trim()) return;
+    lastRetryRef.current = () => handleRunRawSql(sqlToRun);
+    manualViewOverrideRef.current = false;
     const reqId = ++latestRequestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
@@ -214,6 +222,9 @@ export const RaceHistorian: React.FC = () => {
       const res = await executeRawSql(sqlToRun);
       if (reqId === latestRequestIdRef.current) {
         setQueryResult(res);
+        if (!manualViewOverrideRef.current) {
+          setActiveViewMode(res.chartType === 'bar' ? 'chart' : 'table');
+        }
       }
     } catch (err: unknown) {
       if (reqId === latestRequestIdRef.current) {
@@ -227,18 +238,44 @@ export const RaceHistorian: React.FC = () => {
     }
   }, []);
 
-  // Initialize with Preset 0 on mount
+  // Hydrate query from URL (?q= / ?preset=), supporting subsequent SearchPalette -> Historian navigations
+  const initialMountHandledRef = useRef(false);
+  const lastHandledUrlQueryRef = useRef<string | null>(null);
   useEffect(() => {
-    handleSelectPreset(HISTORIAN_PRESETS[0].id);
-  }, [handleSelectPreset]);
+    const urlQuery = searchParams.get('q')?.trim() || '';
+    const urlPreset = searchParams.get('preset')?.trim() || '';
+
+    if (!initialMountHandledRef.current) {
+      initialMountHandledRef.current = true;
+      if (urlQuery) {
+        lastHandledUrlQueryRef.current = urlQuery;
+        setNaturalInput(urlQuery);
+        runNaturalQuery(urlQuery);
+      } else if (urlPreset && HISTORIAN_PRESETS.some((p) => p.id === urlPreset)) {
+        handleSelectPreset(urlPreset);
+      } else {
+        handleSelectPreset(HISTORIAN_PRESETS[0].id);
+      }
+      return;
+    }
+
+    if (urlQuery && urlQuery !== lastHandledUrlQueryRef.current) {
+      lastHandledUrlQueryRef.current = urlQuery;
+      manualViewOverrideRef.current = false;
+      setNaturalInput(urlQuery);
+      runNaturalQuery(urlQuery);
+    }
+  }, [searchParams, runNaturalQuery, handleSelectPreset]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!naturalInput.trim()) return;
+    manualViewOverrideRef.current = false;
     runNaturalQuery(naturalInput);
   };
 
   const handleQuickRadioPrompt = (prompt: string) => {
+    manualViewOverrideRef.current = false;
     setNaturalInput(prompt);
     runNaturalQuery(prompt);
   };
@@ -257,18 +294,33 @@ export const RaceHistorian: React.FC = () => {
     triggerBlobDownload(json, filename, 'application/json;charset=utf-8;');
   }, [queryResult]);
 
+  const chartColumns = useMemo(
+    () => pickHistorianChartColumns(queryResult.columns),
+    [queryResult.columns]
+  );
+
+  const chartMaxVal = useMemo(() => {
+    const numKey = chartColumns.numericCol?.key;
+    if (!numKey || queryResult.rows.length === 0) return 1;
+    let max = 1;
+    for (const r of queryResult.rows) {
+      const v = r[numKey];
+      if (typeof v === 'number' && Number.isFinite(v) && v > max) {
+        max = v;
+      }
+    }
+    return max;
+  }, [queryResult.rows, chartColumns.numericCol]);
+
   const handleExportPoster = async () => {
     setIsExporting(true);
     try {
+      const primaryCol = chartColumns.labelCol?.key || 'driver';
+      const numericCol = chartColumns.numericCol;
       await exportPosterAsPng({
         title: queryResult.queryTitle.toUpperCase(),
         subtitle: queryResult.explanation,
         rows: queryResult.rows.slice(0, 10).map((row, idx) => {
-          const primaryCol = queryResult.columns[0]?.key || 'driver';
-          const numericCol =
-            queryResult.columns.find((c) => c.type === 'number') ||
-            queryResult.columns[1] ||
-            queryResult.columns[0];
           const label = String(row[primaryCol] || `Entry #${idx + 1}`);
           const val = numericCol ? row[numericCol.key] : undefined;
           const colLabel = numericCol ? ` ${numericCol.label}` : '';
@@ -310,18 +362,10 @@ export const RaceHistorian: React.FC = () => {
           </div>
 
           <div className="historian-status-box flex flex-col items-end gap-1.5">
-            {isBackendConnected ? (
-              <span className="engine-status-pill online inline-flex items-center gap-2 px-3 py-1.5 bg-[#181E2A] border border-emerald-500/30 text-emerald-400 text-xs font-mono tracking-wider rounded-[2px]">
-                <span className="status-dot green w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"></span>
-                TIER 2: FASTAPI BACKEND CONNECTED
-              </span>
-            ) : (
-              <span className="engine-status-pill client inline-flex items-center gap-2 px-3 py-1.5 bg-[#181E2A] border border-[#00D2FF]/30 text-[#00D2FF] text-xs font-mono tracking-wider rounded-[2px]">
-                <span className="status-dot cyan w-2 h-2 rounded-full bg-[#00D2FF] shadow-[0_0_8px_rgba(0,210,255,0.6)]"></span>
-                SQLITE-WASM (LOCAL)
-              </span>
-            )}
-            {isProbingBackend && <span className="telemetry-hint font-mono text-[11px] text-[#6e7681]">PROBING BACKEND...</span>}
+            <span className="engine-status-pill client inline-flex items-center gap-2 px-3 py-1.5 bg-[#181E2A] border border-[#00D2FF]/30 text-[#00D2FF] text-xs font-mono tracking-wider rounded-[2px]">
+              <span className="status-dot cyan w-2 h-2 rounded-full bg-[#00D2FF] shadow-[0_0_8px_rgba(0,210,255,0.6)]"></span>
+              SQLITE-WASM (LOCAL)
+            </span>
             {isLoading && <span className="telemetry-hint font-mono text-[11px] text-[#6e7681]">EXECUTING QUERY...</span>}
           </div>
         </div>
@@ -402,7 +446,7 @@ export const RaceHistorian: React.FC = () => {
         </div>
 
         {/* Presets Chips Carousel */}
-        <div className="presets-chips-container flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <div className="presets-chips-container flex flex-wrap items-center gap-2 pb-1">
           {filteredPresets.map((preset) => {
             const isSelected = queryResult.queryTitle === preset.title;
             return (
@@ -414,7 +458,10 @@ export const RaceHistorian: React.FC = () => {
                     ? 'selected bg-white/15 text-white font-bold ring-1 ring-white/30 border-white/30'
                     : 'bg-white/[0.02] text-[#8494AB] border-white/5 hover:bg-white/[0.06] hover:text-white'
                 }`}
-                onClick={() => handleSelectPreset(preset.id)}
+                onClick={() => {
+                  manualViewOverrideRef.current = false;
+                  handleSelectPreset(preset.id);
+                }}
               >
                 <span className="preset-chip-title">{preset.title}</span>
               </button>
@@ -458,8 +505,6 @@ export const RaceHistorian: React.FC = () => {
               executionTimeMs={queryResult.executionTimeMs}
               rowCount={queryResult.rowCount}
               errorMessage={errorMessage}
-              onExportCsv={queryResult.rows.length > 0 ? handleExportCsv : undefined}
-              onExportJson={queryResult.rows.length > 0 ? handleExportJson : undefined}
             />
 
             <div className="query-explanation-box p-4 bg-white/[0.02] border-b border-white/5 flex flex-col gap-1.5">
@@ -551,7 +596,10 @@ export const RaceHistorian: React.FC = () => {
                     ? 'active bg-white/15 text-white border-white/30 font-bold'
                     : 'bg-transparent text-[#8494AB] border-white/10 hover:text-white hover:bg-white/5'
                 }`}
-                onClick={() => setActiveViewMode('table')}
+                onClick={() => {
+                  manualViewOverrideRef.current = true;
+                  setActiveViewMode('table');
+                }}
               >
                 TABLE
               </button>
@@ -562,12 +610,38 @@ export const RaceHistorian: React.FC = () => {
                     ? 'active bg-white/15 text-white border-white/30 font-bold'
                     : 'bg-transparent text-[#8494AB] border-white/10 hover:text-white hover:bg-white/5'
                 }`}
-                onClick={() => setActiveViewMode('chart')}
+                onClick={() => {
+                  manualViewOverrideRef.current = true;
+                  setActiveViewMode('chart');
+                }}
               >
                 BAR CHART
               </button>
             </div>
           </div>
+
+          {/* Query Execution Error Alert (Always visible even when SQL Editor is collapsed) */}
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mx-4 mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded border border-red-500/40 bg-red-500/10 p-3.5 font-mono text-xs text-red-300"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span aria-hidden="true">⚠️</span>
+                <span className="break-words">{errorMessage}</span>
+              </div>
+              {lastRetryRef.current && (
+                <button
+                  type="button"
+                  onClick={() => lastRetryRef.current?.()}
+                  disabled={isLoading}
+                  className="shrink-0 rounded border border-red-400/50 bg-red-500/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white hover:bg-red-500/30 disabled:opacity-50"
+                >
+                  Retry Query
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Plain-English KEY FINDING Card */}
           <div
@@ -680,27 +754,15 @@ export const RaceHistorian: React.FC = () => {
                 ) : (
                   <div className="bar-chart-container flex flex-col gap-2">
                     {queryResult.rows.map((row, rIdx) => {
-                      const primaryCol = queryResult.columns[0]?.key || 'driver';
-                      const numericCol =
-                        queryResult.columns.find((c) => c.type === 'number') ||
-                        queryResult.columns[1] ||
-                        queryResult.columns[0];
-                      const label = String(row[primaryCol] || `Item #${rIdx + 1}`);
+                      const primaryCol = chartColumns.labelCol?.key || 'driver';
+                      const numericCol = chartColumns.numericCol;
+                      const label = String(row[primaryCol] ?? `Item #${rIdx + 1}`);
                       const val =
-                        numericCol && typeof row[numericCol.key] === 'number'
+                        numericCol && typeof row[numericCol.key] === 'number' && Number.isFinite(row[numericCol.key] as number)
                           ? (row[numericCol.key] as number)
-                          : 1;
+                          : 0;
 
-                      // Compute maximum value in column for proportional bars
-                      const maxVal = Math.max(
-                        1,
-                        ...queryResult.rows.map((r) =>
-                          numericCol && typeof r[numericCol.key] === 'number'
-                            ? (r[numericCol.key] as number)
-                            : 1
-                        )
-                      );
-                      const pct = Math.min(100, Math.round((val / maxVal) * 100));
+                      const pct = Math.max(0, Math.min(100, Math.round((val / chartMaxVal) * 100)));
 
                       return (
                         <div key={`chart_bar_${rIdx}`} className="bar-chart-row flex items-center gap-3 py-1 font-mono text-xs">

@@ -41,7 +41,8 @@ export const F1TermTooltip: React.FC<F1TermTooltipProps> = ({ termKey, children,
       <HoverCardContent
         align="start"
         sideOffset={6}
-        className="w-80 p-3.5 bg-[#11151E] border border-white/12 shadow-2xl text-left z-50 rounded-[4px]"
+        collisionPadding={12}
+        className="w-80 p-3.5 bg-[#11151E] border border-white/12 shadow-2xl text-left z-[120] rounded-[4px]"
       >
         <div className="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-white/8">
           <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">

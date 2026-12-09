@@ -318,7 +318,7 @@ export const TEAM_CONFIGS: Record<string, TeamConfig> = {
     carName: '2026 Regulation Spec',
     carName2026: '2026 Regulation Spec',
     base: 'Fishers, Indiana, United States',
-    principal: 'Team Principal',
+    principal: 'Graeme Lowdon',
     powerUnit: 'Ferrari / GM Powertrain',
     downforce: 'Medium',
     topSpeed: '348 km/h',
@@ -797,10 +797,15 @@ export async function transformF1Data(
         if (r.positionText === 'D' || r.positionText === 'R' || r.positionText === 'DNF') pos = 'DNF' as any;
         else if (r.positionText === 'W' || r.positionText === 'DNS') pos = 'DNS' as any;
         else if (r.positionText === 'DSQ') pos = 'DSQ' as any;
+        const raceMeta = racesById.get(r.raceId);
+        const gpLabel =
+          (raceMeta as { grandPrixId?: string } | undefined)?.grandPrixId
+            ? `${(raceMeta as { grandPrixId: string }).grandPrixId.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} Grand Prix`
+            : raceMeta?.officialName || `Round ${r.round}`;
         return {
           year: r.year,
           round: r.round,
-          race: `Round ${r.round}`,
+          race: gpLabel,
           position: pos ?? 'FIN'
         };
       });
@@ -950,6 +955,27 @@ export async function transformF1Data(
       champDriverName = 'Season In Progress';
     }
 
+    let champDriverTeamId: string | null = null;
+    let champDriverTeam: string | undefined;
+    if (champDriverId) {
+      const driverTeamScore = new Map<string, number>();
+      for (const sr of sRaces) {
+        for (const res of resultsByRaceId.get(sr.id) || []) {
+          if (res.driverId === champDriverId) {
+            const cKey = res.constructorId;
+            driverTeamScore.set(cKey, (driverTeamScore.get(cKey) ?? 0) + (res.points ?? 0) + 0.001);
+          }
+        }
+      }
+      const topTeam = Array.from(driverTeamScore.entries()).sort((a, b) => b[1] - a[1])[0];
+      if (topTeam) {
+        const rawTeamId = topTeam[0];
+        champDriverTeamId = normalizeTeamId(rawTeamId);
+        const cObj = rawConstructors.find(c => c.id === rawTeamId);
+        champDriverTeam = cObj ? cObj.name : rawTeamId;
+      }
+    }
+
     let champTeamId: string | null = null;
     let champTeamName = 'Not Awarded (Pre-1958)';
 
@@ -1006,6 +1032,8 @@ export async function transformF1Data(
       races: sRaces.length,
       championDriverId: champDriverId,
       championDriver: champDriverName,
+      championDriverTeamId: champDriverTeamId,
+      championDriverTeam: champDriverTeam,
       championTeamId: champTeamId,
       championTeam: champTeamName,
       notableEvents,

@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ErrorBoundary } from '../ErrorBoundary/ErrorBoundary';
 import { PageTransition } from '../PageTransition/PageTransition';
 import { notifySuspensePending } from './RouteProgressBar';
@@ -61,10 +62,11 @@ export const RouteShell: React.FC<RouteShellProps> = ({
   disableTransition = false,
   children,
 }) => {
+  const { pathname } = useLocation();
   const content = disableTransition ? children : <PageTransition>{children}</PageTransition>;
 
   return (
-    <ErrorBoundary fallbackTitle={fallbackTitle}>
+    <ErrorBoundary fallbackTitle={fallbackTitle} resetKeys={[pathname]}>
       <Suspense fallback={<RouteSkeleton label={loadingLabel} />}>
         {content}
       </Suspense>

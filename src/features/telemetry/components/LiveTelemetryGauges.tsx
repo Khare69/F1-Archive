@@ -3,6 +3,7 @@ import type { TelemetryShowdown } from '../../../types/telemetry';
 import { interpolateTelemetryAtTime } from '../telemetryMath';
 import { convertSpeedValue } from '../uplotTelemetryConfig';
 import type { SpeedUnit } from './TelemetryCustomizerBar';
+import { DriverAvatar } from '../../../components/ui/DriverAvatar';
 
 interface LiveTelemetryGaugesProps {
   showdown: TelemetryShowdown;
@@ -74,9 +75,12 @@ export const LiveTelemetryGauges: React.FC<LiveTelemetryGaugesProps> = ({
         style={{ borderLeftColor: accentA }}
       >
         <div className="flex items-center gap-2">
-          <span
-            className="h-2.5 w-2.5 rounded-full"
-            style={{ backgroundColor: accentA }}
+          <DriverAvatar
+            driverId={showdown.driverA.driverCode}
+            driverName={showdown.driverA.driverName}
+            driverCode={showdown.driverA.driverCode}
+            teamColor={accentA}
+            size="sm"
           />
           <span className="font-display text-base font-bold text-white">
             {showdown.driverA.driverName}
@@ -138,9 +142,12 @@ export const LiveTelemetryGauges: React.FC<LiveTelemetryGaugesProps> = ({
         style={{ borderLeftColor: accentB }}
       >
         <div className="flex items-center gap-2">
-          <span
-            className="h-2.5 w-2.5 rounded-full"
-            style={{ backgroundColor: accentB }}
+          <DriverAvatar
+            driverId={showdown.driverB.driverCode}
+            driverName={showdown.driverB.driverName}
+            driverCode={showdown.driverB.driverCode}
+            teamColor={accentB}
+            size="sm"
           />
           <span className="font-display text-base font-bold text-white">
             {showdown.driverB.driverName}

@@ -111,6 +111,34 @@ describe('Jolpica F1 API Client & MSW v2 Resiliency', () => {
       const response = await fetchDriverStandings('future_season');
       expect(response.source).toBe('fallback');
       expect(response.data.standings.length).toBeGreaterThan(0);
+      expect(response.data.season).toBe('2026');
+    });
+
+    it('derives authentic 2021 archive standings when historical Jolpica endpoint fails', async () => {
+      server.use(
+        http.get('https://api.jolpi.ca/ergast/f1/:year/driverStandings.json', () => {
+          return new HttpResponse(null, { status: 503 });
+        })
+      );
+
+      const response = await fetchDriverStandings('2021');
+      expect(response.source).toBe('fallback');
+      expect(response.data.season).toBe('2021');
+      expect(response.data.standings[0].driverId).toBe('max-verstappen');
+      expect(response.data.standings[1].driverId).toBe('lewis-hamilton');
+    });
+
+    it('returns explicit offline state with empty standings when archive JSON does not exist', async () => {
+      server.use(
+        http.get('https://api.jolpi.ca/ergast/f1/:year/driverStandings.json', () => {
+          return new HttpResponse(null, { status: 503 });
+        })
+      );
+
+      const response = await fetchDriverStandings('1900');
+      expect(response.source).toBe('offline');
+      expect(response.data.standings).toEqual([]);
+      expect(response.data.season).toBe('1900');
     });
   });
 

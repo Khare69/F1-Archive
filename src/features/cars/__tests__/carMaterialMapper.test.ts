@@ -6,7 +6,9 @@ import {
   getMaterialRole,
   createEraCarMaterials,
   disposeCarMaterials,
+  extractWheelSidewallSpecs,
 } from '../carMaterialMapper';
+import { getCarEraSpec } from '../carEraRegistry';
 
 describe('carMaterialMapper', () => {
   describe('Canonical Zone Resolution', () => {
@@ -84,24 +86,46 @@ describe('carMaterialMapper', () => {
       expect(tire.metalness).toBeLessThan(0.1);
     });
 
-    it('attaches livery textures when provided and disposes cleanly', () => {
+    it('attaches livery, carbon bump, and tyre sidewall textures and calibrates vintage 1950s enamel', () => {
       const fakeTexture = new THREE.Texture();
+      const fakeBump = new THREE.Texture();
+      const fakeTyre = new THREE.Texture();
       const liveryTextures = {
         liveryMap: fakeTexture as unknown as THREE.CanvasTexture,
         carbonRoughnessMap: fakeTexture as unknown as THREE.CanvasTexture,
+        carbonBumpMap: fakeBump as unknown as THREE.CanvasTexture,
+        tyreSidewallMap: fakeTyre as unknown as THREE.CanvasTexture,
         dispose: vi.fn(),
       };
 
       const materials = createEraCarMaterials({
         team: 'mclaren',
+        eraSpec: getCarEraSpec('2024_ground_effect'),
         liveryTextures,
       });
 
       const bodyPrimary = materials.body_primary as THREE.MeshPhysicalMaterial;
       expect(bodyPrimary.map).toBe(fakeTexture);
+      expect(bodyPrimary.clearcoat).toBe(1.0);
+      expect(bodyPrimary.clearcoatRoughness).toBe(0.08);
 
       const carbonExposed = materials.carbon_exposed as THREE.MeshStandardMaterial;
       expect(carbonExposed.roughnessMap).toBe(fakeTexture);
+      expect(carbonExposed.bumpMap).toBe(fakeBump);
+      expect(carbonExposed.bumpScale).toBe(0.008);
+
+      const tire = materials.tire_sidewall as THREE.MeshStandardMaterial;
+      expect(tire.map).toBeNull();
+      expect(tire.roughness).toBe(0.88);
+
+      const vintageMaterials = createEraCarMaterials({
+        team: 'ferrari',
+        eraSpec: getCarEraSpec('1950s_front_engine'),
+      });
+      const vintageBody = vintageMaterials.body_primary as THREE.MeshPhysicalMaterial;
+      expect(vintageBody.clearcoat).toBe(0.72);
+      expect(vintageBody.clearcoatRoughness).toBe(0.14);
+      disposeCarMaterials(vintageMaterials);
 
       // Test deterministic disposal
       const disposeSpies = Object.values(materials).map((m) => vi.spyOn(m, 'dispose'));
@@ -110,6 +134,36 @@ describe('carMaterialMapper', () => {
       for (const spy of disposeSpies) {
         expect(spy).toHaveBeenCalled();
       }
+    });
+
+    it('extracts 4 quadrant wheel sidewall specs from a merged tire_sidewall mesh', () => {
+      const group = new THREE.Group();
+      // 8 vertices (2 per wheel quadrant) representing FL, FR, RL, RR outer/inner bounds
+      const positions = new Float32Array([
+        1.2, 0.0, 0.7, 1.8, 0.7, 1.0, // FL: cx=1.5, cy=0.35, r=0.35, outerZ=+1.0
+        1.2, 0.0, -0.7, 1.8, 0.7, -1.0, // FR: outerZ=-1.0
+        -2.0, 0.0, 0.6, -1.4, 0.7, 1.05, // RL: outerZ=+1.05
+        -2.0, 0.0, -0.6, -1.4, 0.7, -1.05, // RR: outerZ=-1.05
+      ]);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.MeshStandardMaterial({ name: 'tire_sidewall' });
+      const mesh = new THREE.Mesh(geo, mat);
+      group.add(mesh);
+
+      const specs = extractWheelSidewallSpecs(group);
+      expect(specs).toHaveLength(4);
+      const fl = specs.find((s) => s.id === 'fl')!;
+      const rr = specs.find((s) => s.id === 'rr')!;
+      expect(fl.position[0]).toBeCloseTo(1.5, 3);
+      expect(fl.position[1]).toBeCloseTo(0.35, 3);
+      expect(fl.position[2]).toBeCloseTo(1.004, 3);
+      expect(fl.radius).toBeCloseTo(0.35, 3);
+      expect(rr.position[2]).toBeCloseTo(-1.054, 3);
+      expect(rr.sideSign).toBe(-1);
+
+      geo.dispose();
+      mat.dispose();
     });
   });
 });

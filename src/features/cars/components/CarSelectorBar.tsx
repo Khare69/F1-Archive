@@ -1,7 +1,8 @@
 import React from 'react';
 import type { Team } from '../../../types/f1';
-import { CAR_ERA_SPECS, type CarEraId } from '../carEraRegistry';
+import { CAR_ERA_SPECS, getCarEraSpec, getEraChassisLabel, type CarEraId } from '../carEraRegistry';
 import { ExperimentalBadge } from '../../../components/ui/ExperimentalBadge';
+import { ConstructorCrestMark } from '../../../components/ui/ConstructorCrestMark';
 
 interface CarSelectorBarProps {
   currentEra: CarEraId;
@@ -18,10 +19,7 @@ export const CarSelectorBar: React.FC<CarSelectorBarProps> = ({
   onSelectEra,
   onSelectTeam,
 }) => {
-  const activeCarName =
-    currentEra === '2026_active_aero'
-      ? selectedTeam.carName2026 ?? '2026 Regulation Spec'
-      : selectedTeam.carName;
+  const activeCarName = getEraChassisLabel(getCarEraSpec(currentEra), selectedTeam);
 
   const deduplicatedTeams = React.useMemo(() => {
     const byName = new Map<string, Team>();
@@ -111,13 +109,7 @@ export const CarSelectorBar: React.FC<CarSelectorBarProps> = ({
                 }`}
                 aria-pressed={isSelected}
               >
-                <span
-                  className="h-2.5 w-2.5 rounded-full shrink-0"
-                  style={{
-                    backgroundColor: t.color,
-                    boxShadow: isSelected ? `0 0 8px ${t.color}` : undefined,
-                  }}
-                />
+                <ConstructorCrestMark teamIdOrName={t.id} isDecorative className="w-4 h-4 shrink-0" />
                 <span>{t.name}</span>
               </button>
             );

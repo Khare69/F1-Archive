@@ -80,7 +80,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/drivers/compare"
           element={
-            <RouteShell key="drivers-compare" fallbackTitle="Driver Comparison Fault" loadingLabel="INITIALIZING COMPARISON...">
+            <RouteShell key="drivers-compare" fallbackTitle="Driver Comparison Fault" loadingLabel="INITIALIZING COMPARISON..." disableTransition>
               <DriverComparison />
             </RouteShell>
           }

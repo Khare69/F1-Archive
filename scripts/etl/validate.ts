@@ -5,6 +5,31 @@
 import { z } from 'zod';
 import type { TransformOutputs } from './transform';
 
+export const PastWinnerSchema = z.object({
+  year: z.number(),
+  round: z.number().optional(),
+  raceName: z.string().nullable().optional(),
+  driverId: z.string().optional(),
+  driverName: z.string(),
+  constructorId: z.string().optional(),
+  constructorName: z.string(),
+  gridPosition: z.number().nullable(),
+});
+
+export const Team2026SpecsSchema = z.object({
+  powerUnit: z.string(),
+  weight: z.string(),
+  activeAero: z.boolean(),
+  carName: z.string().optional(),
+});
+
+export const RaceFinishSchema = z.object({
+  year: z.number().optional(),
+  round: z.number().optional(),
+  race: z.string(),
+  position: z.union([z.number(), z.string()]),
+});
+
 export const CircuitSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -22,7 +47,7 @@ export const CircuitSchema = z.object({
   poleToWinRate: z.number().nullable(),
   poleToWinCount: z.number(),
   racesWithRecordedPole: z.number(),
-  pastWinners: z.array(z.any())
+  pastWinners: z.array(PastWinnerSchema),
 });
 
 export const ConstructorSchema = z.object({
@@ -44,9 +69,9 @@ export const ConstructorSchema = z.object({
     chassis: z.string(),
     weight: z.string(),
     downforce: z.string(),
-    topSpeed: z.string()
+    topSpeed: z.string(),
   }),
-  specs2026: z.any().nullable()
+  specs2026: Team2026SpecsSchema.nullable(),
 });
 
 export const DriverSchema = z.object({
@@ -66,7 +91,7 @@ export const DriverSchema = z.object({
   pointsSharePct: z.number().min(0).max(100),
   isLegend: z.boolean(),
   isActive2026: z.boolean(),
-  raceFinishes: z.array(z.any())
+  raceFinishes: z.array(RaceFinishSchema),
 });
 
 export const SeasonSchema = z.object({
@@ -74,10 +99,12 @@ export const SeasonSchema = z.object({
   races: z.number().min(0),
   championDriverId: z.string().nullable(),
   championDriver: z.string(),
+  championDriverTeamId: z.string().nullable().optional(),
+  championDriverTeam: z.string().optional(),
   championTeamId: z.string().nullable(),
   championTeam: z.string(),
   notableEvents: z.array(z.string()),
-  recordsBroken: z.array(z.string())
+  recordsBroken: z.array(z.string()),
 });
 
 export const MetaSchema = z.object({
@@ -89,8 +116,8 @@ export const MetaSchema = z.object({
     seasons: z.number().min(70),
     drivers: z.number().min(500),
     constructors: z.number().min(50),
-    circuits: z.number().min(50)
-  })
+    circuits: z.number().min(50),
+  }),
 });
 
 /**
@@ -122,31 +149,47 @@ export function validateTransformedData(data: TransformOutputs): void {
   console.log('🔍 Checking domain invariant assertions...');
 
   // Invariant 1: Brawn GP entered in 2009 (not 1950)
-  const brawn = data.constructors.find(c => c.id === 'brawn');
+  const brawn = data.constructors.find((c) => c.id === 'brawn');
   if (brawn && brawn.firstEntry !== 2009) {
-    throw new Error(`[Data Invariant Failed] Brawn GP firstEntry must be 2009, got ${brawn.firstEntry}`);
+    throw new Error(
+      `[Data Invariant Failed] Brawn GP firstEntry must be 2009, got ${brawn.firstEntry}`
+    );
   }
 
   // Invariant 2: Historic tracks must have > 50 vertices in coordinates
-  const classicCheckList = ['monza', 'monaco', 'silverstone', 'spa-francorchamps', 'suzuka', 'interlagos'];
+  const classicCheckList = [
+    'monza',
+    'monaco',
+    'silverstone',
+    'spa-francorchamps',
+    'suzuka',
+    'interlagos',
+  ];
   for (const cId of classicCheckList) {
     const splineData = data.circuitSplines.get(cId);
-    if (!splineData || !splineData.coordinates || splineData.coordinates.length <= 50) {
-      console.warn(`[Data Invariant Warning] ${cId} has ${splineData?.coordinates?.length ?? 0} vertices`);
+    const vertexCount = splineData?.coordinates?.length ?? 0;
+    if (!splineData || !splineData.coordinates || vertexCount <= 50) {
+      throw new Error(
+        `[Data Invariant Failed] Classic circuit ${cId} must have > 50 vertices, got ${vertexCount}`
+      );
     }
   }
 
   // Invariant 3: Zero duplicated trackCoordinates in summary circuits list
   for (const c of data.circuits) {
     if ('trackCoordinates' in c) {
-      throw new Error(`[Data Invariant Failed] Circuit ${c.id} should NOT have trackCoordinates in summary list!`);
+      throw new Error(
+        `[Data Invariant Failed] Circuit ${c.id} should NOT have trackCoordinates in summary list!`
+      );
     }
   }
 
   // Invariant 4: Active 2026 drivers must be populated (>= 20)
-  const active2026Drivers = data.drivers.filter(d => d.isActive2026);
+  const active2026Drivers = data.drivers.filter((d) => d.isActive2026);
   if (active2026Drivers.length < 20) {
-    throw new Error(`[Data Invariant Failed] Expected >= 20 active 2026 drivers, got ${active2026Drivers.length}`);
+    throw new Error(
+      `[Data Invariant Failed] Expected >= 20 active 2026 drivers, got ${active2026Drivers.length}`
+    );
   }
 
   console.log('✅ All Zod schemas and domain invariants passed successfully!');

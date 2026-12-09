@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowLeftRight, Check, Copy, Camera } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowLeftRight, Check, Copy, Camera, Search } from 'lucide-react';
 import type { Driver } from '../../../types/f1';
 
 export interface DriverSelectorBarProps {
@@ -11,6 +11,7 @@ export interface DriverSelectorBarProps {
   mode: 'raw' | 'normalized';
   onSelectA: (id: string) => void;
   onSelectB: (id: string) => void;
+  onSelectPair?: (a: string, b: string) => void;
   onSwap: () => void;
   onToggleMode: (mode: 'raw' | 'normalized') => void;
   onExportPoster?: () => void;
@@ -20,11 +21,54 @@ export interface DriverSelectorBarProps {
 }
 
 const HISTORIC_RIVALRIES = [
-  { label: 'Senna vs. Prost', a: 'senna', b: 'prost' },
-  { label: 'Hamilton vs. Verstappen', a: 'hamilton', b: 'max-verstappen' },
-  { label: 'Schumacher vs. Häkkinen', a: 'michael-schumacher', b: 'hakkinen' },
-  { label: 'Leclerc vs. Norris', a: 'leclerc', b: 'norris' },
+  { label: 'Senna vs. Prost', a: 'SEN', b: 'PRO' },
+  { label: 'Hamilton vs. Verstappen', a: 'HAM', b: 'VER' },
+  { label: 'Schumacher vs. Häkkinen', a: 'MSC', b: 'HAK' },
+  { label: 'Leclerc vs. Norris', a: 'LEC', b: 'NOR' },
 ];
+
+const matchesDriverIdentifier = (driver: Driver, targetLower: string) =>
+  driver.id.toLowerCase() === targetLower ||
+  Boolean(driver.code && driver.code.toLowerCase() === targetLower) ||
+  Boolean(driver.slug && driver.slug.toLowerCase() === targetLower);
+
+const buildDriverOptions = (drivers: Driver[], selectedId: string, pilotFilter: string) => {
+  const clean = pilotFilter.trim().toLowerCase();
+  const selLower = selectedId.trim().toLowerCase();
+  const list = clean
+    ? drivers
+        .filter(
+          (d) =>
+            d.name.toLowerCase().includes(clean) ||
+            (d.code && d.code.toLowerCase().includes(clean)) ||
+            matchesDriverIdentifier(d, selLower)
+        )
+        .slice(0, 80)
+    : drivers.filter(
+        (d) =>
+          d.isActive2026 ||
+          d.championships > 0 ||
+          d.isLegend ||
+          matchesDriverIdentifier(d, selLower)
+      );
+
+  if (selLower && !list.some((d) => matchesDriverIdentifier(d, selLower))) {
+    const selected = drivers.find((d) => matchesDriverIdentifier(d, selLower));
+    if (selected) list.unshift(selected);
+  }
+
+  const seen = new Set<string>();
+  return list.map((d, idx) => {
+    const value = seen.has(d.id) ? d.slug || `${d.id}-${idx}` : d.id;
+    seen.add(value);
+    return (
+      <option key={`${value}-${idx}`} value={value} className="bg-[#0D1322] text-white">
+        {d.number ? `#${d.number} ` : d.code ? `[${d.code}] ` : ''}
+        {d.name} ({d.country})
+      </option>
+    );
+  });
+};
 
 export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
   drivers,
@@ -35,6 +79,7 @@ export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
   mode,
   onSelectA,
   onSelectB,
+  onSelectPair,
   onSwap,
   onToggleMode,
   onExportPoster,
@@ -42,6 +87,16 @@ export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
   onCopyShareLink,
   copied = false,
 }) => {
+  const [pilotFilter, setPilotFilter] = useState('');
+
+  const optionsA = useMemo(
+    () => buildDriverOptions(drivers, driverAId, pilotFilter),
+    [drivers, driverAId, pilotFilter]
+  );
+  const optionsB = useMemo(
+    () => buildDriverOptions(drivers, driverBId, pilotFilter),
+    [drivers, driverBId, pilotFilter]
+  );
   return (
     <div className="flex flex-col gap-3 rounded-[4px] border border-white/10 bg-surface p-4">
       {/* Top Bar: Mode Switcher & Action Buttons */}
@@ -123,11 +178,7 @@ export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
             onChange={(e) => onSelectA(e.target.value)}
             className="w-full rounded bg-[#0D1322] border border-white/15 px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-crimson"
           >
-            {drivers.map((d, idx) => (
-              <option key={`${d.id}-${d.slug || idx}`} value={d.id} className="bg-[#0D1322] text-white">
-                {d.number ? `#${d.number} ` : d.code ? `[${d.code}] ` : ''}{d.name} ({d.country})
-              </option>
-            ))}
+            {optionsA}
           </select>
         </div>
 
@@ -160,33 +211,47 @@ export const DriverSelectorBar: React.FC<DriverSelectorBarProps> = ({
             onChange={(e) => onSelectB(e.target.value)}
             className="w-full rounded bg-[#0D1322] border border-white/15 px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-crimson"
           >
-            {drivers.map((d, idx) => (
-              <option key={`${d.id}-${d.slug || idx}`} value={d.id} className="bg-[#0D1322] text-white">
-                {d.number ? `#${d.number} ` : d.code ? `[${d.code}] ` : ''}{d.name} ({d.country})
-              </option>
-            ))}
+            {optionsB}
           </select>
         </div>
       </div>
 
-      {/* Quick Rivalry Chips */}
-      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
-        <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">
-          RIVALRIES:
-        </span>
-        {HISTORIC_RIVALRIES.map((r) => (
-          <button
-            key={r.label}
-            type="button"
-            onClick={() => {
-              onSelectA(r.a);
-              onSelectB(r.b);
-            }}
-            className="px-2.5 py-1 text-[11px] font-mono rounded bg-white/[0.03] hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition-colors"
-          >
-            {r.label}
-          </button>
-        ))}
+      {/* Quick Rivalry Chips & Searchable Pilot Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">
+            RIVALRIES:
+          </span>
+          {HISTORIC_RIVALRIES.map((r) => (
+            <button
+              key={r.label}
+              type="button"
+              onClick={() => {
+                if (onSelectPair) {
+                  onSelectPair(r.a, r.b);
+                } else {
+                  onSelectA(r.a);
+                  onSelectB(r.b);
+                }
+              }}
+              className="px-2.5 py-1 text-[11px] font-mono rounded bg-white/[0.03] hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition-colors"
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative flex items-center">
+          <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-2.5 pointer-events-none" />
+          <input
+            type="search"
+            value={pilotFilter}
+            onChange={(e) => setPilotFilter(e.target.value)}
+            aria-label="Filter dropdown pilots"
+            placeholder="Filter all 921 pilots..."
+            className="w-48 rounded bg-[#0D1322] border border-white/15 pl-8 pr-2.5 py-1 text-xs font-mono text-white placeholder:text-neutral-500 focus:outline-none focus:border-cyan-500"
+          />
+        </div>
       </div>
     </div>
   );

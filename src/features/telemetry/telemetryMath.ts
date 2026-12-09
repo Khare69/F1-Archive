@@ -128,6 +128,158 @@ export function interpolateTelemetryAtTime(
 }
 
 /**
+ * Interpolates telemetry channels (including elapsedTime) at a normalized track distance fraction [0, 1].
+ */
+export function interpolateTelemetryAtDistance(
+  samples: TelemetrySample[],
+  targetDist: number
+): TelemetrySample {
+  if (!samples.length) {
+    return {
+      distanceFraction: 0,
+      distanceMeters: 0,
+      elapsedTime: 0,
+      speed: 0,
+      throttle: 0,
+      brake: 0,
+      gear: 1,
+      rpm: 0,
+      drs: false
+    };
+  }
+
+  const clamped = Math.max(0, Math.min(1, targetDist));
+  if (clamped <= samples[0].distanceFraction) {
+    return samples[0];
+  }
+
+  const last = samples[samples.length - 1];
+  if (clamped >= last.distanceFraction) {
+    return last;
+  }
+
+  let low = 0;
+  let high = samples.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (samples[mid].distanceFraction <= clamped) {
+      if (mid === samples.length - 1 || samples[mid + 1].distanceFraction > clamped) {
+        const s0 = samples[mid];
+        const s1 = samples[mid + 1];
+        const span = s1.distanceFraction - s0.distanceFraction;
+        const ratio = span > 0 ? (clamped - s0.distanceFraction) / span : 0;
+
+        return {
+          distanceFraction: clamped,
+          distanceMeters: Math.round(s0.distanceMeters + ratio * (s1.distanceMeters - s0.distanceMeters)),
+          elapsedTime: s0.elapsedTime + ratio * (s1.elapsedTime - s0.elapsedTime),
+          speed: Math.round(s0.speed + ratio * (s1.speed - s0.speed)),
+          throttle: Math.round(s0.throttle + ratio * (s1.throttle - s0.throttle)),
+          brake: Math.round(s0.brake + ratio * (s1.brake - s0.brake)),
+          gear: ratio > 0.5 ? s1.gear : s0.gear,
+          rpm: Math.round((s0.rpm || 0) + ratio * ((s1.rpm || 0) - (s0.rpm || 0))),
+          drs: ratio > 0.5 ? Boolean(s1.drs) : Boolean(s0.drs)
+        };
+      }
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+
+  return samples[0];
+}
+
+export interface GhostTelemetryFrame {
+  dA: number;
+  dB: number;
+  sampleA: TelemetrySample;
+  sampleB: TelemetrySample;
+  /** Signed delta in seconds (Driver A elapsedTime - Driver B elapsedTime at reference distance; negative = A ahead). */
+  deltaSeconds: number;
+}
+
+/**
+ * Computes synchronized positions, interpolated channels, and exact distance-matched
+ * time delta for two ghost cars during playback or distance scrubbing.
+ */
+export function computeGhostTelemetryFrame(options: {
+  samplesA: TelemetrySample[];
+  samplesB: TelemetrySample[];
+  sector1TimeA: number;
+  sector2TimeA: number;
+  totalLapA: number;
+  sector1TimeB: number;
+  sector2TimeB: number;
+  totalLapB: number;
+  sectorBoundaries: [number, number, number];
+  playbackTime: number;
+  scrubDistFraction: number | null;
+}): GhostTelemetryFrame {
+  const {
+    samplesA,
+    samplesB,
+    sector1TimeA,
+    sector2TimeA,
+    totalLapA,
+    sector1TimeB,
+    sector2TimeB,
+    totalLapB,
+    sectorBoundaries,
+    playbackTime,
+    scrubDistFraction
+  } = options;
+
+  if (scrubDistFraction != null) {
+    const u = Math.max(0, Math.min(1, scrubDistFraction));
+    const sampleA = interpolateTelemetryAtDistance(samplesA, u);
+    const sampleB = interpolateTelemetryAtDistance(samplesB, u);
+    const dA = samplesA.length >= 2 ? sampleA.distanceFraction : u;
+    const dB = samplesB.length >= 2 ? sampleB.distanceFraction : u;
+    return {
+      dA,
+      dB,
+      sampleA,
+      sampleB,
+      deltaSeconds: sampleA.elapsedTime - sampleB.elapsedTime
+    };
+  }
+
+  const tA = Math.max(0, Math.min(playbackTime, totalLapA));
+  const tB = Math.max(0, Math.min(playbackTime, totalLapB));
+  const sampleA = interpolateTelemetryAtTime(samplesA, tA);
+  const sampleB = interpolateTelemetryAtTime(samplesB, tB);
+
+  const hasDistSamplesA =
+    samplesA.length >= 2 && samplesA[samplesA.length - 1].distanceFraction > 0.9;
+  const hasDistSamplesB =
+    samplesB.length >= 2 && samplesB[samplesB.length - 1].distanceFraction > 0.9;
+
+  const dA = hasDistSamplesA
+    ? Math.max(0, Math.min(1, sampleA.distanceFraction))
+    : getSectorAnchoredDistanceFraction(tA, sector1TimeA, sector2TimeA, totalLapA, sectorBoundaries);
+
+  const dB = hasDistSamplesB
+    ? Math.max(0, Math.min(1, sampleB.distanceFraction))
+    : getSectorAnchoredDistanceFraction(tB, sector1TimeB, sector2TimeB, totalLapB, sectorBoundaries);
+
+  let deltaSeconds: number;
+  if (samplesA.length >= 2 && samplesB.length >= 2) {
+    if (dA >= dB) {
+      const timeBAtLeader = interpolateTelemetryAtDistance(samplesB, dA).elapsedTime;
+      deltaSeconds = sampleA.elapsedTime - timeBAtLeader;
+    } else {
+      const timeAAtLeader = interpolateTelemetryAtDistance(samplesA, dB).elapsedTime;
+      deltaSeconds = timeAAtLeader - sampleB.elapsedTime;
+    }
+  } else {
+    deltaSeconds = (dB - dA) * Math.max(totalLapA, totalLapB);
+  }
+
+  return { dA, dB, sampleA, sampleB, deltaSeconds };
+}
+
+/**
  * Filters green-flag racing laps by strictly excluding pit in/out laps,
  * safety-car / VSC periods, and laps slower than 107% of session fastest.
  */

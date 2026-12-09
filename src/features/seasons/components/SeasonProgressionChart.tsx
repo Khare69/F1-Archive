@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import type { SeasonClassificationFile } from '../../../types/f1';
+import { useSeasonClassificationQuery } from '../../../services/archiveDataClient';
+import { useTeams } from '../../../hooks/useArchiveData';
 import { EChartsWrapper } from '../../../components/charts/EChartsWrapper';
 import {
   buildFocusPlusContextSeasonOptions,
@@ -12,20 +12,13 @@ interface SeasonProgressionChartProps {
 }
 
 export const SeasonProgressionChart: React.FC<SeasonProgressionChartProps> = ({ year }) => {
-  const { data: seasonData, isLoading, error } = useQuery<SeasonClassificationFile>({
-    queryKey: ['season_classification', year],
-    queryFn: async () => {
-      const res = await fetch(`/data/seasons/${year}.json`);
-      if (!res.ok) throw new Error(`Could not load classification for ${year}`);
-      return res.json();
-    },
-    staleTime: 24 * 60 * 60 * 1000,
-  });
+  const { data: seasonData, isLoading, error } = useSeasonClassificationQuery(year);
+  const { data: teams } = useTeams();
 
   const allDrivers = useMemo(() => {
     if (!seasonData?.standingsProgression) return [];
-    return extractSeasonDrivers(seasonData.standingsProgression);
-  }, [seasonData]);
+    return extractSeasonDrivers(seasonData.standingsProgression, teams);
+  }, [seasonData, teams]);
 
   // Default focus to top 3 championship finishers
   const [focusedDriverIds, setFocusedDriverIds] = useState<string[]>([]);
@@ -58,9 +51,10 @@ export const SeasonProgressionChart: React.FC<SeasonProgressionChartProps> = ({ 
     return buildFocusPlusContextSeasonOptions(
       seasonData.standingsProgression,
       focusedDriverIds,
-      seasonData.rounds
+      seasonData.rounds,
+      teams
     );
-  }, [seasonData, focusedDriverIds]);
+  }, [seasonData, focusedDriverIds, teams]);
 
   if (isLoading) {
     return (

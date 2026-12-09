@@ -39,11 +39,10 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
   filterMode = 'all'
 }) => {
   // 1. Build smooth Catmull-Rom 2D curve and projection bounding box
-  const { pathSegments, project, cornerPoints, startFinish, chevron } = useMemo(() => {
+  const { pathSegments, cornerPoints, startFinish, chevron } = useMemo(() => {
     if (!coordinates || coordinates.length < 3) {
       return {
         pathSegments: [],
-        project: (x: number, z: number) => ({ x: 400, y: 280 }),
         cornerPoints: [],
         startFinish: null,
         chevron: null
@@ -60,14 +59,15 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
     const rangeX = maxX - minX || 1;
     const rangeZ = maxZ - minZ || 1;
 
-    const padX = 64;
-    const padY = 56;
+    const padX = 84;
+    const padTop = 76;
+    const padBottom = 108;
     const availW = 800 - 2 * padX;
-    const availH = 560 - 2 * padY;
+    const availH = 560 - padTop - padBottom;
 
     const scale = Math.min(availW / rangeX, availH / rangeZ);
     const offsetX = padX + (availW - rangeX * scale) / 2;
-    const offsetY = padY + (availH - rangeZ * scale) / 2;
+    const offsetY = padTop + (availH - rangeZ * scale) / 2;
 
     const proj = (x: number, z: number) => ({
       x: offsetX + (x - minX) * scale,
@@ -98,7 +98,7 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
       const pt2 = proj(p2.x, p2.z);
 
       const t = i / numSamples;
-      let strokeColor = colorSec1;
+      let strokeColor: string;
 
       if (colorMode === 'sectors') {
         if (t < 0.333) strokeColor = colorSec1;
@@ -109,9 +109,10 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
         if (t < 0.5) strokeColor = '#38BDF8';
         else strokeColor = '#E10600';
       } else {
-        // speed_drs mode
-        const tan = curve.getTangent(t);
-        const nextTan = curve.getTangent((i + 1) / numSamples);
+        // speed_drs mode (arc-length parameterized to match getSpacedPoints)
+        const tan = curve.getTangentAt(t);
+        const nextT = ((i + 1) % numSamples) / numSamples;
+        const nextTan = curve.getTangentAt(nextT);
         const turnAngle = tan.angleTo(nextTan);
         if (turnAngle < 0.03) strokeColor = colorDrs;
         else if (turnAngle > 0.08) strokeColor = colorBraking;
@@ -137,7 +138,7 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
 
     // Start/Finish bar at t = 0
     const startP = curve.getPointAt(0);
-    const startTangent = curve.getTangent(0).normalize();
+    const startTangent = curve.getTangentAt(0).normalize();
     const sfProj = proj(startP.x, startP.z);
     const normalX = -startTangent.z;
     const normalY = startTangent.x;
@@ -152,12 +153,11 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
     // Racing direction chevron at t = 0.04
     const chevP = curve.getPointAt(0.04);
     const chevPos = proj(chevP.x, chevP.z);
-    const chevTan = curve.getTangent(0.04).normalize();
+    const chevTan = curve.getTangentAt(0.04).normalize();
     const chevAngle = Math.atan2(-chevTan.z, chevTan.x) * (180 / Math.PI);
 
     return {
       pathSegments: segments,
-      project: proj,
       cornerPoints: cPoints,
       startFinish: sfBar,
       chevron: { x: chevPos.x, y: chevPos.y, angle: chevAngle }
@@ -224,8 +224,9 @@ export const Track2DMap: React.FC<Track2DMapProps> = ({
               strokeDasharray="4 3"
             />
             <text
-              x={startFinish.x1 - 8}
-              y={startFinish.y1 - 6}
+              x={Math.min(730, Math.max(70, startFinish.x1))}
+              y={Math.max(24, Math.min(440, startFinish.y1 - 10))}
+              textAnchor="middle"
               fill="#FFFFFF"
               fontSize="9"
               fontFamily="monospace"

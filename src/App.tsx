@@ -3,6 +3,7 @@ import { AppProviders } from './components/Layout/AppProviders';
 import { Navigation } from './components/Navigation/Navigation';
 import { Footer } from './components/Layout/Footer';
 import { AppRoutes } from './routes/AppRoutes';
+import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary';
 import { SearchPalette } from './features/search/SearchPalette';
 import { KeyboardShortcutsModal } from './components/Layout/KeyboardShortcutsModal';
 import { LazyPerfDebugOverlay } from './components/DevTools/LazyPerfDebugOverlay';
@@ -28,11 +29,15 @@ const InspectQueryDrawerMount: React.FC = () => {
 const AppContent: React.FC = () => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const { isOpen: isInspectQueryOpen } = useInspectQuery();
+  const isOtherModalOpen = isShortcutsOpen || isInspectQueryOpen;
 
   useGlobalShortcuts({
     onToggleSearch: () => setIsSearchOpen((prev) => !prev),
     onOpenShortcuts: () => setIsShortcutsOpen(true),
-    isModalOpen: isSearchOpen || isShortcutsOpen,
+    isModalOpen: isSearchOpen || isOtherModalOpen,
+    isSearchOpen,
+    isOtherModalOpen,
   });
 
   return (
@@ -60,7 +65,9 @@ const AppContent: React.FC = () => {
 
 export const App: React.FC = () => (
   <AppProviders>
-    <AppContent />
+    <ErrorBoundary fallbackTitle="Race Control Application Fault">
+      <AppContent />
+    </ErrorBoundary>
   </AppProviders>
 );
 

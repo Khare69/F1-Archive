@@ -39,6 +39,10 @@ export const EChartsWrapper: React.FC<EChartsWrapperProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<EChartsType | null>(null);
+  const onEventsRef = useRef(onEvents);
+  onEventsRef.current = onEvents;
+  const initSizeRef = useRef({ width, height });
+  initSizeRef.current = { width, height };
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -50,8 +54,9 @@ export const EChartsWrapper: React.FC<EChartsWrapperProps> = ({
 
     // In JSDOM / headless testing environments clientWidth/clientHeight are 0
     if (clientWidth === 0 || clientHeight === 0) {
-      if (typeof width === 'number') initOpts.width = width;
-      if (typeof height === 'number') initOpts.height = height;
+      const { width: w, height: h } = initSizeRef.current;
+      if (typeof w === 'number') initOpts.width = w;
+      if (typeof h === 'number') initOpts.height = h;
       if (!initOpts.width) initOpts.width = 600;
       if (!initOpts.height) initOpts.height = 300;
     }
@@ -64,8 +69,9 @@ export const EChartsWrapper: React.FC<EChartsWrapperProps> = ({
       console.warn('[EChartsWrapper] Init failed:', err);
     }
 
-    if (chart && onEvents) {
-      for (const [eventName, handler] of Object.entries(onEvents)) {
+    const events = onEventsRef.current;
+    if (chart && events) {
+      for (const [eventName, handler] of Object.entries(events)) {
         chart.on(eventName, handler);
       }
     }

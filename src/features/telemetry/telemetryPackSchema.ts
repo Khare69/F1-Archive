@@ -35,6 +35,9 @@ export const MiniSectorSchema = z.object({
   index: z.number(),
   fasterDriver: z.enum(['A', 'B', 'TIE']),
   deltaSeconds: z.number().optional(),
+  speedDeltaKmh: z.number().optional(),
+  startDistanceFraction: z.number().optional(),
+  endDistanceFraction: z.number().optional(),
   startFraction: z.number().optional(),
   endFraction: z.number().optional(),
 });
@@ -53,6 +56,7 @@ export const TelemetryPackSchema = z
     driverA: DriverShowdownTelemetrySchema,
     driverB: DriverShowdownTelemetrySchema,
     miniSectors25: z.array(MiniSectorSchema).optional(),
+    feedAvailability: z.enum(['full', 'partial', 'estimated']).optional(),
     provenance: z
       .enum(['historical_verified', 'live_openf1', 'experimental_simulation'])
       .optional(),

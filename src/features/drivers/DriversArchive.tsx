@@ -1,16 +1,22 @@
 import React, { useMemo } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useQueryState, parseAsString, parseAsStringLiteral } from 'nuqs';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
-  getAllDrivers,
+  buildTeamLookupMaps,
+  findTeamInMap,
   getDriverById,
   getTeamById,
   getSeasonsWonByDriver,
-  getF1DBMetadata
 } from '../../data/dataService';
+import {
+  useDrivers,
+  useTeams,
+  useSeasons,
+  useF1DBMetadata,
+} from '../../hooks/useArchiveData';
 import type { Driver } from '../../types/f1';
-import { FallbackImage } from '../../components/FallbackImage/FallbackImage';
+import { DriverAvatar } from '../../components/ui/DriverAvatar';
 import { StatCard } from '../../components/StatCard/StatCard';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { TelemetryDataTable } from '../../components/ui/TelemetryDataTable';
@@ -20,15 +26,18 @@ import { ensureReadableTextColor } from '../../utils/colorContrast';
 export const DriversArchive: React.FC = () => {
   const { driverId } = useParams<{ driverId?: string }>();
   const navigate = useNavigate();
-  const allDrivers = getAllDrivers();
-  const meta = getF1DBMetadata();
+  const location = useLocation();
+  const { data: allDrivers, isLoading: driversLoading } = useDrivers();
+  const { data: teams } = useTeams();
+  useSeasons();
+  const { data: meta } = useF1DBMetadata();
 
   const [filter, setFilter] = useQueryState(
     'filter',
     parseAsStringLiteral(['all', '2026', 'champions', 'winners', 'legends', 'active'] as const).withDefault('all')
   );
   const [searchQuery, setSearchQuery] = useQueryState('q', parseAsString.withDefault(''));
-  const [sort, setSort] = useQueryState('sort', parseAsString.withDefault('wins:desc'));
+  const [sort] = useQueryState('sort', parseAsString.withDefault('wins:desc'));
 
   const rankedDrivers = useMemo(() => {
     return [...allDrivers].sort(
@@ -116,13 +125,13 @@ export const DriversArchive: React.FC = () => {
       : undefined
   });
 
-  const driverTeam = getTeamById(selectedDriver.teamId);
+  const driverTeam = selectedDriver ? getTeamById(selectedDriver.teamId) : undefined;
   const teamColor = driverTeam?.color || '#00D2FF';
   const readableTeamColor = ensureReadableTextColor(teamColor);
-  const titlesWon = getSeasonsWonByDriver(selectedDriver.id);
+  const titlesWon = selectedDriver ? getSeasonsWonByDriver(selectedDriver.id) : [];
 
   const handleSelectDriver = (id: string) => {
-    navigate(`/drivers/${id}`);
+    navigate(`/drivers/${id}${location.search}`);
   };
 
   const getPositionClass = (pos: number | string) => {
@@ -130,7 +139,7 @@ export const DriversArchive: React.FC = () => {
     if (pos === 2 || pos === 'P2') return 'text-slate-200 bg-slate-300/10 border-slate-300/30';
     if (pos === 3 || pos === 'P3') return 'text-amber-600 bg-amber-600/10 border-amber-600/30';
     if (pos === 'DNF' || pos === 'DNS' || pos === 'DSQ') return 'text-red-400 bg-red-500/10 border-red-500/30';
-    return 'text-slate-300 bg-slate-900 border-white/5';
+    return 'text-slate-300 bg-[#0B0E14]/80 border-white/10';
   };
 
   const formatPositionDisplay = (pos: number | string) => {
@@ -138,15 +147,16 @@ export const DriversArchive: React.FC = () => {
     return pos;
   };
 
-  const driverTableColumns: ColumnDef<Driver, any>[] = useMemo(
-    () => [
+  const driverTableColumns: ColumnDef<Driver>[] = useMemo(() => {
+    const teamMaps = buildTeamLookupMaps(teams);
+    return [
       {
         accessorKey: 'number',
         header: '#',
         size: 50,
         cell: (info) => {
           const d = info.row.original;
-          const t = getTeamById(d.teamId);
+          const t = findTeamInMap(d.teamId, teamMaps.exactMap, teamMaps.normalizedMap, teamMaps.nameMap);
           return (
             <span
               className="font-telemetry font-bold text-xs"
@@ -162,14 +172,24 @@ export const DriversArchive: React.FC = () => {
         header: 'PILOT',
         cell: (info) => {
           const d = info.row.original;
+          const t = findTeamInMap(d.teamId, teamMaps.exactMap, teamMaps.normalizedMap, teamMaps.nameMap);
           return (
-            <div className="flex flex-col">
-              <span className="font-bold text-slate-100 text-xs tracking-tight">
-                {d.name}
-              </span>
-              <span className="font-telemetry text-[10px] text-slate-500">
-                {d.country}
-              </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <DriverAvatar
+                driverId={d.id}
+                driverName={d.name}
+                driverCode={d.code}
+                teamColor={t?.color || '#00D2FF'}
+                size="xs"
+              />
+              <div className="flex flex-col min-w-0">
+                <span className="font-bold text-slate-100 text-xs tracking-tight truncate">
+                  {d.name}
+                </span>
+                <span className="font-telemetry text-[10px] text-slate-500">
+                  {d.country}
+                </span>
+              </div>
             </div>
           );
         },
@@ -210,16 +230,25 @@ export const DriversArchive: React.FC = () => {
           return <span className="text-slate-600 font-telemetry">—</span>;
         },
       },
-    ],
-    []
-  );
+    ];
+  }, [teams]);
+
+  if (!selectedDriver) {
+    return (
+      <div className="drivers-archive-page w-full min-w-0">
+        <div className="bg-[#11151E]/90 border border-white/10 rounded-lg p-8 text-center font-mono text-xs text-slate-400">
+          {driversLoading ? '// LOADING DRIVERS REGISTRY...' : '// NO DRIVER RECORDS AVAILABLE'}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="drivers-archive-page w-full min-w-0">
-      <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start w-full">
+      <div className="grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start w-full">
         {/* Left Sidebar / Timing Tower Roster */}
-        <aside className="w-full min-w-0 bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-4 space-y-4" aria-label="Drivers roster">
-          <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-slate-800/80 pb-3">
+        <aside className="w-full min-w-0 bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-4 space-y-4" aria-label="Drivers roster">
+          <div className="flex items-center justify-between gap-2 text-xs font-telemetry border-b border-white/10 pb-3">
             <span className="text-cyan-400 font-bold whitespace-nowrap">// DRIVERS ROSTER</span>
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-slate-400 whitespace-nowrap">{filteredDrivers.length} PILOTS</span>
@@ -237,7 +266,7 @@ export const DriversArchive: React.FC = () => {
           </Link>
 
           {/* Category Tabs: Active 2026 / Champions / All */}
-          <div className="flex flex-wrap gap-1.5 bg-slate-950/60 p-1.5 rounded border border-slate-800">
+          <div className="flex flex-wrap gap-1.5 bg-[#0B0E14]/80 p-1.5 rounded border border-white/10">
             <button
               type="button"
               className={`flex-1 min-w-fit px-2 py-1.5 text-[11px] font-telemetry font-bold whitespace-nowrap rounded transition-colors ${
@@ -277,7 +306,7 @@ export const DriversArchive: React.FC = () => {
           <div>
             <input
               type="text"
-              className="w-full bg-slate-950/80 border border-slate-800 rounded px-3 py-2 text-xs font-telemetry text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-500"
+              className="w-full bg-[#0B0E14]/90 border border-white/10 rounded px-3 py-2 text-xs font-telemetry text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-500"
               placeholder="Search pilot, #, code..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -303,7 +332,7 @@ export const DriversArchive: React.FC = () => {
         <section aria-label="Driver profile and career telemetry" className="w-full min-w-0 space-y-6">
           {/* Driver Hero Panel */}
           <div
-            className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-6 relative overflow-hidden"
+            className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-6 relative overflow-hidden"
             style={{ borderLeft: `4px solid ${teamColor}` }}
           >
             <div className="flex flex-col md:flex-row justify-between items-start gap-6">
@@ -375,29 +404,21 @@ export const DriversArchive: React.FC = () => {
               </div>
 
               {/* Driver Portrait */}
-              <div
-                className="w-32 h-32 sm:w-40 sm:h-40 rounded-lg overflow-hidden bg-slate-900 border flex-shrink-0"
-                style={{ borderColor: `${teamColor}55` }}
-              >
-                <FallbackImage
-                  src={selectedDriver.imageUrl}
-                  alt={selectedDriver.name}
-                  fallbackText={selectedDriver.id}
-                  accentColor={teamColor}
-                  type="driver"
-                  driverCode={selectedDriver.id}
-                  driverNumber={selectedDriver.number}
-                  championships={selectedDriver.championships}
-                  className="w-full h-full object-cover"
-                />
-              </div>
+              <DriverAvatar
+                driverId={selectedDriver.id}
+                driverName={selectedDriver.name}
+                driverCode={selectedDriver.code || selectedDriver.id}
+                teamColor={teamColor}
+                size="xl"
+                allowLiveLookup
+              />
             </div>
           </div>
 
           {/* World Championship Titles (if any) */}
           {titlesWon.length > 0 && (
-            <section className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 space-y-4">
-              <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3">
+            <section className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 space-y-4">
+              <div className="flex items-center gap-2 border-b border-white/10 pb-3">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
                 <h2 className="text-sm font-bold tracking-wider text-amber-400 uppercase font-telemetry">
                   WORLD CHAMPIONSHIP TITLES // {titlesWon.length} CROWNS
@@ -409,11 +430,11 @@ export const DriversArchive: React.FC = () => {
                   <Link
                     key={s.year}
                     to={`/seasons/${s.year}`}
-                    className="p-3 rounded bg-slate-950/60 border border-slate-800 hover:border-amber-400/50 transition-colors"
+                    className="p-3 rounded bg-[#0B0E14]/80 border border-white/10 hover:border-amber-400/50 transition-colors"
                   >
                     <span className="text-xl font-black text-slate-100 font-headline block">{s.year}</span>
                     <span className="font-telemetry text-xs text-slate-400 mt-1 block truncate">
-                      {s.championTeam}
+                      {s.championDriverTeam || s.championTeam}
                     </span>
                   </Link>
                 ))}
@@ -422,8 +443,8 @@ export const DriversArchive: React.FC = () => {
           )}
 
           {/* Race Results & Career Telemetry */}
-          <section className="bg-[#0f172a]/80 backdrop-blur-md border border-slate-800 rounded-lg p-5 space-y-4">
-            <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3">
+          <section className="bg-[#11151E]/90 backdrop-blur-md border border-white/10 rounded-lg p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-white/10 pb-3">
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: teamColor }} />
               <h2 className="text-sm font-bold tracking-wider text-slate-200 uppercase font-telemetry">
                 {selectedDriver.isLegend
@@ -437,10 +458,12 @@ export const DriversArchive: React.FC = () => {
                 selectedDriver.raceFinishes.map((finish, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between p-3 rounded bg-slate-950/50 border border-slate-800/60 hover:bg-white/[0.02] transition-colors"
+                    className="flex items-center justify-between p-3 rounded bg-[#0B0E14]/70 border border-white/10 hover:bg-white/[0.02] transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="font-telemetry text-xs text-slate-500">ROUND #{idx + 1}</span>
+                      <span className="font-telemetry text-xs text-slate-400 whitespace-nowrap">
+                        {finish.year ? `${finish.year}${finish.round ? ` · R${finish.round}` : ''}` : `RACE #${idx + 1}`}
+                      </span>
                       <span className="font-bold text-slate-200 text-sm">{finish.race}</span>
                     </div>
                     <div className={`px-2.5 py-1 rounded text-xs font-telemetry font-bold border ${getPositionClass(finish.position)}`}>
@@ -449,7 +472,7 @@ export const DriversArchive: React.FC = () => {
                   </div>
                 ))
               ) : (
-                <div className="p-4 rounded bg-slate-950/40 border border-slate-800/60 text-center">
+                <div className="p-4 rounded bg-[#0B0E14]/60 border border-white/10 text-center">
                   <span className="font-telemetry text-xs text-slate-500">
                     // Career statistics indexed from F1DB historical records
                   </span>

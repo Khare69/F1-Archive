@@ -51,6 +51,8 @@ export function usePageMeta(options: PageMetaOptions) {
     jsonLd
   } = options;
 
+  const jsonLdKey = jsonLd ? JSON.stringify(jsonLd) : '';
+
   useEffect(() => {
     const fullTitle = title ? `${title} — F1 // ARCHIVE` : 'F1 // ARCHIVE — The Evolution of Speed';
     document.title = fullTitle;
@@ -79,14 +81,14 @@ export function usePageMeta(options: PageMetaOptions) {
 
     // Upsert single unique JSON-LD block
     let jsonLdScript = document.getElementById('f1-archive-jsonld') as HTMLScriptElement | null;
-    if (jsonLd) {
+    if (jsonLdKey) {
       if (!jsonLdScript) {
         jsonLdScript = document.createElement('script');
         jsonLdScript.id = 'f1-archive-jsonld';
         jsonLdScript.type = 'application/ld+json';
         document.head.appendChild(jsonLdScript);
       }
-      jsonLdScript.textContent = JSON.stringify(jsonLd);
+      jsonLdScript.textContent = jsonLdKey;
     } else if (jsonLdScript) {
       jsonLdScript.remove();
     }
@@ -96,7 +98,7 @@ export function usePageMeta(options: PageMetaOptions) {
       const tag = document.getElementById('f1-archive-jsonld');
       if (tag) tag.remove();
     };
-  }, [title, description, canonicalPath, ogType, ogImage, jsonLd]);
+  }, [title, description, canonicalPath, ogType, ogImage, jsonLdKey]);
 }
 
 /**

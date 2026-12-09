@@ -110,8 +110,14 @@ export async function optimizeEraModels() {
   return results;
 }
 
-// Execute when invoked directly
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Execute when invoked directly (case-insensitive on Windows to handle drive-letter normalization)
+const isCliEntrypoint =
+  Boolean(process.argv[1]) &&
+  (process.platform === 'win32'
+    ? path.resolve(process.argv[1]).toLowerCase() === path.resolve(__filename).toLowerCase()
+    : path.resolve(process.argv[1]) === path.resolve(__filename));
+
+if (isCliEntrypoint) {
   optimizeEraModels().catch((err) => {
     console.error('❌ [optimize-car-models] Optimization failed:', err);
     process.exit(1);

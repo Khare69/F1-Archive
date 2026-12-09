@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import type { Team } from '../../types/f1';
 import type { CarEraSpec } from './carEraRegistry';
-import type { GeneratedLiveryTextures, TeamLike } from './carLiveryGenerator';
+import type { GeneratedLiveryTextures, TeamLike, TyreCompound } from './carLiveryGenerator';
 import {
   resolveCanonicalTeamId,
   CONSTRUCTOR_EMBLEMS,
@@ -148,6 +147,7 @@ export interface EraCarMaterialsConfig {
   team: TeamLike;
   eraSpec?: CarEraSpec;
   liveryTextures?: GeneratedLiveryTextures;
+  tyreCompound?: TyreCompound;
 }
 
 /**
@@ -156,26 +156,30 @@ export interface EraCarMaterialsConfig {
  */
 export function createEraCarMaterials({
   team,
+  eraSpec,
   liveryTextures,
 }: EraCarMaterialsConfig): Record<CanonicalMaterialZone, THREE.Material> {
   const colors = resolveColors(team);
+  const isVintage = eraSpec?.id === '1950s_front_engine';
+  const clearcoat = isVintage ? 0.72 : 1.0;
+  const clearcoatRoughness = isVintage ? 0.14 : 0.08;
 
   const bodyPrimary = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(colors.primary),
-    metalness: 0.78,
-    roughness: 0.16,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    color: new THREE.Color(liveryTextures?.liveryMap ? '#FFFFFF' : colors.primary),
+    metalness: isVintage ? 0.45 : 0.78,
+    roughness: isVintage ? 0.24 : 0.16,
+    clearcoat,
+    clearcoatRoughness,
     reflectivity: 1.0,
     map: liveryTextures?.liveryMap ?? null,
   });
 
   const bodyAccent = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(colors.secondary),
-    metalness: 0.8,
-    roughness: 0.2,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.08,
+    metalness: isVintage ? 0.48 : 0.8,
+    roughness: isVintage ? 0.24 : 0.2,
+    clearcoat,
+    clearcoatRoughness,
   });
 
   const carbonExposed = new THREE.MeshStandardMaterial({
@@ -183,6 +187,8 @@ export function createEraCarMaterials({
     metalness: 0.18,
     roughness: 0.65,
     roughnessMap: liveryTextures?.carbonRoughnessMap ?? null,
+    bumpMap: liveryTextures?.carbonBumpMap ?? null,
+    bumpScale: 0.008,
   });
 
   const frontWing = new THREE.MeshPhysicalMaterial({
@@ -207,8 +213,10 @@ export function createEraCarMaterials({
     roughness: 0.32,
   });
 
+  // Artist Sketchfab GLBs pack arbitrary tyre UV islands across sidewalls and treads,
+  // so avoid distorted planar texture wrapping and use clean matte vulcanized rubber.
   const tireSidewall = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#16181D'),
+    color: new THREE.Color('#17191F'),
     metalness: 0.04,
     roughness: 0.88,
   });
@@ -245,4 +253,71 @@ export function disposeCarMaterials(materials: Record<CanonicalMaterialZone, THR
   for (const mat of Object.values(materials)) {
     mat.dispose();
   }
+}
+
+export interface WheelSidewallSpec {
+  id: 'fl' | 'fr' | 'rl' | 'rr';
+  position: [number, number, number];
+  radius: number;
+  sideSign: 1 | -1;
+}
+
+/**
+ * Extracts outer sidewall ring transforms for all 4 wheels from a GLB's merged
+ * `tire_sidewall` mesh by partitioning vertices into (front/rear x left/right) quadrants.
+ */
+export function extractWheelSidewallSpecs(root: THREE.Object3D): WheelSidewallSpec[] {
+  const quads: Record<
+    'fl' | 'fr' | 'rl' | 'rr',
+    { xMin: number; xMax: number; yMin: number; yMax: number; zMin: number; zMax: number; count: number }
+  > = {
+    fl: { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity, zMin: Infinity, zMax: -Infinity, count: 0 },
+    fr: { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity, zMin: Infinity, zMax: -Infinity, count: 0 },
+    rl: { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity, zMin: Infinity, zMax: -Infinity, count: 0 },
+    rr: { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity, zMin: Infinity, zMax: -Infinity, count: 0 },
+  };
+
+  root.traverse((child) => {
+    if (!(child as THREE.Mesh).isMesh) return;
+    const mesh = child as THREE.Mesh;
+    const matName = Array.isArray(mesh.material) ? mesh.material[0]?.name : mesh.material?.name;
+    if (getCanonicalMaterialZone(matName) !== 'tire_sidewall') return;
+
+    const posAttr = mesh.geometry?.getAttribute?.('position');
+    if (!posAttr) return;
+
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      const z = posAttr.getZ(i);
+      const key = `${x >= 0 ? 'f' : 'r'}${z >= 0 ? 'l' : 'r'}` as 'fl' | 'fr' | 'rl' | 'rr';
+      const q = quads[key];
+      q.count++;
+      if (x < q.xMin) q.xMin = x;
+      if (x > q.xMax) q.xMax = x;
+      if (y < q.yMin) q.yMin = y;
+      if (y > q.yMax) q.yMax = y;
+      if (z < q.zMin) q.zMin = z;
+      if (z > q.zMax) q.zMax = z;
+    }
+  });
+
+  const specs: WheelSidewallSpec[] = [];
+  for (const id of ['fl', 'fr', 'rl', 'rr'] as const) {
+    const q = quads[id];
+    if (q.count === 0) continue;
+    const radius = Math.max(0.05, (q.yMax - q.yMin) / 2);
+    const cx = (q.xMin + q.xMax) / 2;
+    const cy = (q.yMin + q.yMax) / 2;
+    const sideSign: 1 | -1 = id.endsWith('l') ? 1 : -1;
+    const outerZ = sideSign > 0 ? q.zMax : q.zMin;
+    specs.push({
+      id,
+      position: [cx, cy, outerZ + sideSign * 0.004],
+      radius,
+      sideSign,
+    });
+  }
+
+  return specs;
 }

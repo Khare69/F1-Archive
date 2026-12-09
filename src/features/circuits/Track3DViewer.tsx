@@ -6,13 +6,37 @@ import * as THREE from 'three';
 import type { Circuit } from '../../types/f1';
 import { CanvasErrorBoundary } from '../cars/components/CanvasErrorBoundary';
 import { PerfDebugCollector } from '../cars/components/PerfDebugOverlay';
-import { disposeObject3D, attachWebGLContextLossGuard } from '../../utils/webglDisposal';
+import { attachWebGLContextLossGuard } from '../../utils/webglDisposal';
 import {
   buildCircuitGeometries,
+  disposeCircuitGeometries,
   type RibbonColorMode,
   type BuiltCircuitGeometries
 } from './geometry/circuitRibbonBuilder';
+import { useDisposableResource } from '../../hooks/useDisposableResource';
 import { Track2DMap, type CornerMarkerItem } from './Track2DMap';
+import { fetchCircuitSpline } from '../../services/archiveDataClient';
+
+function parseElevationDeltaMeters(raw?: string | null): number | null {
+  if (!raw) return null;
+  const match = raw.match(/[-+]?\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const parsed = Number(match[0]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+const DEFAULT_FALLBACK_COORDS: [number, number, number][] = [
+  [-4, 0.0, -4],
+  [0, 0.5, -4],
+  [4, 1.2, -4],
+  [4, 1.8, 0],
+  [4, 1.0, 4],
+  [1, 0.6, 4],
+  [0, 0.2, 4],
+  [-2, 0.1, 2],
+  [-4, 0.0, 0],
+  [-4, 0.0, -4]
+];
 
 export interface Track3DViewerProps {
   circuit?: Circuit;
@@ -30,6 +54,7 @@ export interface Track3DViewerProps {
   onExaggerationChange?: (scale: number) => void;
   corners?: CornerMarkerItem[];
   selectedCornerNumber?: number | null;
+  cameraFocusCornerNumber?: number | null;
   onSelectCorner?: (cornerNumber: number | null) => void;
   filterMode?: 'all' | 'overtaking' | 'high_downforce';
 }
@@ -69,26 +94,43 @@ const TrackWebGLGuard: React.FC<{ onLost: () => void; onRestored: () => void }> 
 // Scene Content Component
 const ProceduralTrackScene: React.FC<{
   geometries: BuiltCircuitGeometries;
+  circuitKey: string;
   corners: CornerMarkerItem[];
   selectedCornerNumber: number | null;
+  cameraFocusCornerNumber: number | null;
   onSelectCorner?: (cornerNumber: number | null) => void;
   filterMode?: 'all' | 'overtaking' | 'high_downforce';
   controlsRef: React.RefObject<CameraControlsImpl>;
 }> = ({
   geometries,
+  circuitKey,
   corners,
   selectedCornerNumber,
+  cameraFocusCornerNumber,
   onSelectCorner,
   filterMode = 'all',
   controlsRef
 }) => {
   const { invalidate } = useThree();
   const rootRef = useRef<THREE.Group>(null);
+  const lastCircuitKeyRef = useRef<string | null>(null);
+  const lastFocusRef = useRef<number | null>(null);
 
-  // Focus camera on corner apex when selectedCornerNumber changes
+  // Focus camera on corner apex when explicitly focused, or reset to overview only on circuit switch / unfocus
   useEffect(() => {
-    if (selectedCornerNumber != null && controlsRef.current && geometries) {
-      const targetCorner = corners.find((c) => c.number === selectedCornerNumber);
+    if (!controlsRef.current || !geometries) return;
+    const circuitChanged = lastCircuitKeyRef.current !== circuitKey;
+    const focusChanged = lastFocusRef.current !== cameraFocusCornerNumber;
+
+    if (!circuitChanged && !focusChanged) {
+      return;
+    }
+
+    lastCircuitKeyRef.current = circuitKey;
+    lastFocusRef.current = cameraFocusCornerNumber;
+
+    if (cameraFocusCornerNumber != null) {
+      const targetCorner = corners.find((c) => c.number === cameraFocusCornerNumber);
       if (targetCorner) {
         const target = geometries.pointAtT(targetCorner.t);
         const tangent = geometries.tangentAtT(targetCorner.t).normalize();
@@ -108,9 +150,21 @@ const ProceduralTrackScene: React.FC<{
           target.z,
           true
         );
+        invalidate();
       }
+    } else {
+      controlsRef.current.setLookAt(
+        12,
+        11,
+        14,
+        0,
+        geometries.maxScaledHeight * 0.35,
+        0,
+        false
+      );
+      invalidate();
     }
-  }, [selectedCornerNumber, corners, geometries, controlsRef]);
+  }, [circuitKey, cameraFocusCornerNumber, corners, geometries, controlsRef, invalidate]);
 
   // Start / finish marker point at t = 0
   const sfPoint = useMemo(() => geometries.pointAtT(0), [geometries]);
@@ -244,15 +298,21 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
   onExaggerationChange,
   corners = [],
   selectedCornerNumber = null,
+  cameraFocusCornerNumber,
   onSelectCorner,
   filterMode = 'all'
 }) => {
+  const resolvedFocusCorner =
+    cameraFocusCornerNumber !== undefined ? cameraFocusCornerNumber : selectedCornerNumber;
   // Uncontrolled state fallbacks if not controlled by parent
   const [internalViewMode, setInternalViewMode] = useState<'3d' | '2d'>('3d');
   const [internalColorMode, setInternalColorMode] = useState<RibbonColorMode>('sectors');
   const [internalExaggeration, setInternalExaggeration] = useState<number>(4);
   const [isContextLost, setIsContextLost] = useState<boolean>(false);
-  const [loadedCoords, setLoadedCoords] = useState<[number, number, number][] | null>(null);
+  const [fetchedEntry, setFetchedEntry] = useState<{
+    circuitId: string;
+    coords: [number, number, number][];
+  } | null>(null);
 
   const controlsRef = useRef<CameraControlsImpl>(null);
 
@@ -274,23 +334,19 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
   const setExaggeration = onExaggerationChange ?? setInternalExaggeration;
 
   const resolvedCircuitName = circuitName || circuit?.name || 'Grand Prix Circuit';
-  const resolvedElevSource =
-    elevSourceProp || (circuit?.elevation ? 'open-meteo-srtm' : 'unavailable');
+  const parsedCircuitElev = parseElevationDeltaMeters(circuit?.elevation);
   const resolvedElevDelta =
-    elevDeltaProp !== undefined
-      ? elevDeltaProp
-      : circuit?.elevation
-      ? parseFloat(circuit.elevation.replace(/[^0-9.]/g, '')) || null
-      : null;
+    elevDeltaProp !== undefined ? elevDeltaProp : parsedCircuitElev;
+  const resolvedElevSource =
+    elevSourceProp ||
+    (resolvedElevDelta != null && resolvedElevDelta > 0 ? 'open-meteo-srtm' : 'unavailable');
 
-  // Fetch coordinates if not provided directly
+  // Fetch coordinates only when neither rawCoordsProp nor circuit.trackCoordinates is provided
   useEffect(() => {
     if (rawCoordsProp && rawCoordsProp.length >= 4) {
-      setLoadedCoords(rawCoordsProp);
       return;
     }
     if (circuit?.trackCoordinates && circuit.trackCoordinates.length >= 4) {
-      setLoadedCoords(circuit.trackCoordinates);
       return;
     }
 
@@ -298,11 +354,11 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
     if (!cId) return;
 
     let isCancelled = false;
-    fetch(`/data/circuits/${encodeURIComponent(cId)}.json`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetchCircuitSpline(cId)
       .then((data) => {
-        if (!isCancelled && data?.coordinates && data.coordinates.length >= 4) {
-          setLoadedCoords(data.coordinates);
+        const coords = (data as { coordinates?: [number, number, number][] } | null)?.coordinates;
+        if (!isCancelled && coords && coords.length >= 4) {
+          setFetchedEntry({ circuitId: cId, coords });
         }
       })
       .catch(() => {});
@@ -312,58 +368,45 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
     };
   }, [rawCoordsProp, circuit?.trackCoordinates, circuit?.id]);
 
-  // Fallback track coordinates
+  // Derive active track coordinates synchronously without stale cross-circuit leakage
   const trackCoordinates: [number, number, number][] = useMemo(() => {
-    if (loadedCoords && loadedCoords.length >= 4) {
-      return loadedCoords;
+    if (rawCoordsProp && rawCoordsProp.length >= 4) {
+      return rawCoordsProp;
     }
-    return [
-      [-4, 0.0, -4],
-      [0, 0.5, -4],
-      [4, 1.2, -4],
-      [4, 1.8, 0],
-      [4, 1.0, 4],
-      [1, 0.6, 4],
-      [0, 0.2, 4],
-      [-2, 0.1, 2],
-      [-4, 0.0, 0],
-      [-4, 0.0, -4]
-    ];
-  }, [loadedCoords]);
+    if (circuit?.trackCoordinates && circuit.trackCoordinates.length >= 4) {
+      return circuit.trackCoordinates;
+    }
+    if (fetchedEntry && circuit?.id && fetchedEntry.circuitId === circuit.id) {
+      return fetchedEntry.coords;
+    }
+    return DEFAULT_FALLBACK_COORDS;
+  }, [rawCoordsProp, circuit?.trackCoordinates, circuit?.id, fetchedEntry]);
 
-  // Build 3D geometries and deterministically dispose on rebuild / unmount
-  const geometries = useMemo(() => {
-    return buildCircuitGeometries({
-      coordinates: trackCoordinates,
-      elevationDeltaM: resolvedElevDelta,
-      elevationSource: resolvedElevSource,
+  const circuitCameraKey = `${circuit?.id ?? resolvedCircuitName}_${trackCoordinates.length}_${trackCoordinates[0]?.[0] ?? 0}_${trackCoordinates[0]?.[2] ?? 0}`;
+
+  // Build 3D geometries and dispose deterministically (StrictMode-safe)
+  const geometries = useDisposableResource(
+    () =>
+      buildCircuitGeometries({
+        coordinates: trackCoordinates,
+        elevationDeltaM: resolvedElevDelta,
+        elevationSource: resolvedElevSource,
+        trackSpanMeters,
+        exaggeration: activeExaggeration,
+        colorMode: activeColorMode,
+        trackWidth: 0.52,
+        sampleCount: 360
+      }),
+    disposeCircuitGeometries,
+    [
+      trackCoordinates,
+      resolvedElevDelta,
+      resolvedElevSource,
       trackSpanMeters,
-      exaggeration: activeExaggeration,
-      colorMode: activeColorMode,
-      trackWidth: 0.52,
-      sampleCount: 360
-    });
-  }, [
-    trackCoordinates,
-    resolvedElevDelta,
-    resolvedElevSource,
-    trackSpanMeters,
-    activeExaggeration,
-    activeColorMode
-  ]);
-
-  useEffect(() => {
-    return () => {
-      geometries.ribbonGeometry.dispose();
-      geometries.leftBorderGeometry.dispose();
-      geometries.rightBorderGeometry.dispose();
-      geometries.curtainGeometry.dispose();
-      geometries.dropLinesGeometry.dispose();
-      geometries.groundShadowGeometry.dispose();
-      geometries.kerbRedGeometry.dispose();
-      geometries.kerbWhiteGeometry.dispose();
-    };
-  }, [geometries]);
+      activeExaggeration,
+      activeColorMode
+    ]
+  );
 
   // Keyboard shortcuts 2 and 3 outside editable inputs
   useEffect(() => {
@@ -449,6 +492,7 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
               <Canvas
                 shadows={false}
                 dpr={[1, 2]}
+                frameloop="demand"
                 camera={{ position: [12, 11, 14], fov: 40, near: 0.1, far: 200 }}
                 gl={{ antialias: true, alpha: true }}
               >
@@ -457,7 +501,10 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
                   onRestored={() => setIsContextLost(false)}
                 />
                 <TrackInvalidator
-                  trigger={`${resolvedCircuitName}_${activeColorMode}_${activeExaggeration}_${selectedCornerNumber}`}
+                  trigger={geometries}
+                />
+                <TrackInvalidator
+                  trigger={`${resolvedCircuitName}_${activeColorMode}_${activeExaggeration}_${selectedCornerNumber ?? ''}_${filterMode}`}
                 />
                 <PerfDebugCollector />
 
@@ -465,14 +512,18 @@ export const Track3DViewer: React.FC<Track3DViewerProps> = ({
                 <directionalLight position={[10, 20, 15]} intensity={1.5} color="#FFFFFF" />
                 <pointLight position={[-10, 10, -10]} intensity={0.8} color={accentColor} />
 
-                <ProceduralTrackScene
-                  geometries={geometries}
-                  corners={corners}
-                  selectedCornerNumber={selectedCornerNumber}
-                  onSelectCorner={onSelectCorner}
-                  filterMode={filterMode}
-                  controlsRef={controlsRef}
-                />
+                {geometries && (
+                  <ProceduralTrackScene
+                    geometries={geometries}
+                    circuitKey={circuitCameraKey}
+                    corners={corners}
+                    selectedCornerNumber={selectedCornerNumber}
+                    cameraFocusCornerNumber={resolvedFocusCorner}
+                    onSelectCorner={onSelectCorner}
+                    filterMode={filterMode}
+                    controlsRef={controlsRef}
+                  />
+                )}
               </Canvas>
             </CanvasErrorBoundary>
           )}

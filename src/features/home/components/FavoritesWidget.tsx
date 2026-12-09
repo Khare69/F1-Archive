@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Star, Plus, X, User, Shield } from 'lucide-react';
+import { Star, X, User, Shield } from 'lucide-react';
 import { safeStorage } from '../../../utils/safeStorage';
-import { getAllDrivers, getAllTeams, getDriverById, getTeamById } from '../../../data/dataService';
+import { getDriverById, getTeamById } from '../../../data/dataService';
+import { useDrivers, useTeams } from '../../../hooks/useArchiveData';
 import type { Driver, Team } from '../../../types/f1';
 
 const STORAGE_FAV_DRIVERS = 'f1_favorite_drivers';
@@ -11,31 +12,61 @@ const STORAGE_FAV_TEAMS = 'f1_favorite_teams';
 const DEFAULT_DRIVERS = ['VER', 'HAM', 'LEC'];
 const DEFAULT_TEAMS = ['ferrari', 'mclaren', 'redbull'];
 
+function readRawFavoriteIds(storageKey: string, defaults: string[]): string[] {
+  const raw = safeStorage.getItem(storageKey);
+  if (raw === null) return defaults;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return defaults;
+    return Array.from(new Set(parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)));
+  } catch {
+    return defaults;
+  }
+}
+
+function normalizeFavoriteIds(
+  rawIds: string[],
+  resolveCanonicalId: (rawId: string) => string | undefined
+): string[] {
+  const normalized = rawIds
+    .map((item) => resolveCanonicalId(item))
+    .filter((id): id is string => Boolean(id));
+  return Array.from(new Set(normalized));
+}
+
 export const FavoritesWidget: React.FC = () => {
-  const allDrivers = getAllDrivers();
-  const allTeams = getAllTeams();
+  const { data: allDrivers, isLoading: driversLoading } = useDrivers();
+  const { data: allTeams, isLoading: teamsLoading } = useTeams();
 
-  const [favDriverIds, setFavDriverIds] = useState<string[]>(() => {
-    const raw = safeStorage.getItem(STORAGE_FAV_DRIVERS);
-    if (!raw) return DEFAULT_DRIVERS;
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_DRIVERS;
-    } catch {
-      return DEFAULT_DRIVERS;
-    }
-  });
+  const [favDriverIds, setFavDriverIds] = useState<string[]>(() =>
+    readRawFavoriteIds(STORAGE_FAV_DRIVERS, DEFAULT_DRIVERS)
+  );
 
-  const [favTeamIds, setFavTeamIds] = useState<string[]>(() => {
-    const raw = safeStorage.getItem(STORAGE_FAV_TEAMS);
-    if (!raw) return DEFAULT_TEAMS;
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_TEAMS;
-    } catch {
-      return DEFAULT_TEAMS;
-    }
-  });
+  const [favTeamIds, setFavTeamIds] = useState<string[]>(() =>
+    readRawFavoriteIds(STORAGE_FAV_TEAMS, DEFAULT_TEAMS)
+  );
+
+  useEffect(() => {
+    if (allDrivers.length === 0) return;
+    setFavDriverIds((prev) => {
+      const normalized = normalizeFavoriteIds(prev, (id) => getDriverById(id)?.id);
+      if (normalized.length === prev.length && normalized.every((v, i) => v === prev[i])) {
+        return prev;
+      }
+      return normalized;
+    });
+  }, [allDrivers]);
+
+  useEffect(() => {
+    if (allTeams.length === 0) return;
+    setFavTeamIds((prev) => {
+      const normalized = normalizeFavoriteIds(prev, (id) => getTeamById(id)?.id);
+      if (normalized.length === prev.length && normalized.every((v, i) => v === prev[i])) {
+        return prev;
+      }
+      return normalized;
+    });
+  }, [allTeams]);
 
   const [isAddingDriver, setIsAddingDriver] = useState<boolean>(false);
   const [isAddingTeam, setIsAddingTeam] = useState<boolean>(false);
@@ -80,13 +111,23 @@ export const FavoritesWidget: React.FC = () => {
     setTeamSearch('');
   };
 
-  const favoriteDrivers = favDriverIds
-    .map((id) => getDriverById(id))
-    .filter((d): d is Driver => d !== undefined);
+  const favoriteDrivers = Array.from(
+    new Map(
+      favDriverIds
+        .map((id) => getDriverById(id))
+        .filter((d): d is Driver => d !== undefined)
+        .map((d) => [d.id, d])
+    ).values()
+  );
 
-  const favoriteTeams = favTeamIds
-    .map((id) => getTeamById(id))
-    .filter((t): t is Team => t !== undefined);
+  const favoriteTeams = Array.from(
+    new Map(
+      favTeamIds
+        .map((id) => getTeamById(id))
+        .filter((t): t is Team => t !== undefined)
+        .map((t) => [t.id, t])
+    ).values()
+  );
 
   const driverCandidates = allDrivers
     .filter((d) => !favDriverIds.includes(d.id) && (!d.code || !favDriverIds.includes(d.code)))
@@ -122,7 +163,7 @@ export const FavoritesWidget: React.FC = () => {
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-wider flex items-center gap-1">
               <User className="w-3 h-3 text-crimson" />
-              <span>Drivers ({favoriteDrivers.length})</span>
+              <span>Drivers ({allDrivers.length > 0 ? favoriteDrivers.length : favDriverIds.length})</span>
             </span>
             <button
               type="button"
@@ -162,6 +203,11 @@ export const FavoritesWidget: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 gap-1.5">
+            {driversLoading && allDrivers.length === 0 && favDriverIds.length > 0 && (
+              <div className="p-2 rounded-[3px] bg-[#181D28] border border-white/6 text-xs font-mono text-neutral-400 animate-pulse">
+                Loading favorite drivers...
+              </div>
+            )}
             {favoriteDrivers.map((d) => (
               <div
                 key={d.id}
@@ -198,7 +244,7 @@ export const FavoritesWidget: React.FC = () => {
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-wider flex items-center gap-1">
               <Shield className="w-3 h-3 text-cyan-400" />
-              <span>Constructors ({favoriteTeams.length})</span>
+              <span>Constructors ({allTeams.length > 0 ? favoriteTeams.length : favTeamIds.length})</span>
             </span>
             <button
               type="button"
@@ -236,12 +282,17 @@ export const FavoritesWidget: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 gap-1.5">
+            {teamsLoading && allTeams.length === 0 && favTeamIds.length > 0 && (
+              <div className="p-2 rounded-[3px] bg-[#181D28] border border-white/6 text-xs font-mono text-neutral-400 animate-pulse">
+                Loading favorite constructors...
+              </div>
+            )}
             {favoriteTeams.map((t) => (
               <div
                 key={t.id}
                 className="flex items-center justify-between p-2 rounded-[3px] bg-[#181D28] border border-white/6 hover:border-white/12 transition-colors"
               >
-                <Link to="/teams" className="flex items-center gap-2 group flex-1">
+                <Link to={`/teams/${t.id}`} className="flex items-center gap-2 group flex-1">
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ backgroundColor: t.color || '#E10600' }}

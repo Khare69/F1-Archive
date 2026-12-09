@@ -1,7 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy, ChevronRight, Activity, Zap, Flag, History } from 'lucide-react';
-import { getArchiveStats } from '../../data/dataService';
+import { getTeamById } from '../../data/dataService';
+import { useArchiveStats, useTeams } from '../../hooks/useArchiveData';
+import { DriverAvatar } from '../../components/ui/DriverAvatar';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { useDriverStandingsQuery } from '../../api/jolpicaClient';
 import { OnThisDayWidget } from './components/OnThisDayWidget';
@@ -9,11 +11,14 @@ import { FavoritesWidget } from './components/FavoritesWidget';
 import { F1TermTooltip } from '../../components/ui/F1TermTooltip';
 import { InsightBanner } from '../../components/ui/InsightBanner';
 import { InspectQueryButton } from '../../components/DevTools/InspectQueryButton';
+import { LiveStatusBadge } from '../standings/LiveStatusBadge';
 
 export const Home: React.FC = () => {
-  const stats = getArchiveStats();
-  const { data: standingsData } = useDriverStandingsQuery('current');
+  const { data: stats } = useArchiveStats();
+  useTeams();
+  const { data: standingsData, isFetching: isFetchingStandings } = useDriverStandingsQuery('current');
   const topDrivers = standingsData?.data.standings?.slice(0, 10) || [];
+  const standingsSource = standingsData?.source;
 
   usePageMeta({
     title: 'The Evolution of Speed — F1 Historical Telemetry Vault (1950–2026)',
@@ -31,11 +36,13 @@ export const Home: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-crimson animate-pulse" />
               <span className="text-[11px] font-mono tracking-widest text-neutral-400 uppercase">
-                HISTORICAL TELEMETRY VAULT // 1950–2026 • F1DB SYNCED (v{stats.f1dbVersion})
+                HISTORICAL TELEMETRY VAULT // 1950–2026 • F1DB SYNCED (v{stats.f1dbVersion || '2026'})
               </span>
             </div>
             <div className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 border border-white/8 text-neutral-400">
-              {stats.seasonsCount} SEASONS • {stats.driversCount}+ DRIVERS • {stats.circuitsCount} CIRCUITS
+              {stats.seasonsCount > 0
+                ? `${stats.seasonsCount} SEASONS • ${stats.driversCount}+ DRIVERS • ${stats.circuitsCount} CIRCUITS`
+                : '77+ SEASONS • 900+ DRIVERS • 78+ CIRCUITS'}
             </div>
           </div>
 
@@ -104,7 +111,7 @@ export const Home: React.FC = () => {
             {/* 3 Guided Starter Story Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <Link
-                to="/seasons"
+                to="/seasons/1988"
                 className="p-3.5 rounded-[4px] bg-[#11151E] border border-white/8 hover:border-crimson/50 transition-all group flex flex-col justify-between"
               >
                 <div>
@@ -182,10 +189,19 @@ export const Home: React.FC = () => {
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
+                  {standingsSource && (
+                    <LiveStatusBadge
+                      source={standingsSource}
+                      updatedAt={standingsData?.updatedAt || 0}
+                      isFetching={isFetchingStandings}
+                      seasonLabel={standingsData?.data.season}
+                      compact
+                    />
+                  )}
                   <InspectQueryButton
                     query={{
-                      title: 'All-Time Grand Prix Winners (F1DB SQLite)',
-                      sql: 'SELECT d.name, d.abbreviation, COUNT(*) AS wins FROM race_result rr JOIN driver d ON rr.driver_id = d.id WHERE rr.position_number = 1 GROUP BY d.id ORDER BY wins DESC LIMIT 10;',
+                      title: 'Latest Championship Driver Standings (F1DB SQLite)',
+                      sql: 'SELECT sds.position_number AS pos, d.name, d.abbreviation, sds.points FROM season_driver_standing sds JOIN driver d ON sds.driver_id = d.id WHERE sds.year = (SELECT MAX(year) FROM season_driver_standing) ORDER BY sds.position_number ASC LIMIT 10;',
                     }}
                     label="SQL"
                   />
@@ -206,6 +222,7 @@ export const Home: React.FC = () => {
                         <span className="w-4 shrink-0 text-[10px] text-neutral-500 font-bold">
                           {entry.position || idx + 1}
                         </span>
+                        <DriverAvatar driverId={entry.driverId} driverName={entry.driverName} driverCode={entry.driverCode} teamColor={getTeamById(entry.constructorId)?.color || '#00D2FF'} size="xs" />
                         <span className="text-[11px] font-bold text-white shrink-0">
                           {entry.driverCode || entry.driverName.slice(0, 3).toUpperCase()}
                         </span>
@@ -218,6 +235,10 @@ export const Home: React.FC = () => {
                       </span>
                     </div>
                   ))}
+                </div>
+              ) : standingsSource === 'offline' ? (
+                <div className="p-4 text-center text-xs font-mono text-amber-300 bg-[#181D28] border border-amber-500/20 rounded">
+                  LIVE &amp; ARCHIVE STANDINGS CURRENTLY OFFLINE
                 </div>
               ) : (
                 <div className="p-4 text-center text-xs font-mono text-neutral-400 bg-[#181D28] rounded">

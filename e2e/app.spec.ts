@@ -666,7 +666,7 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('Audience Depth: persists Learn, Pro, Dev preference and renders contextual glossary tooltips', async ({ page }) => {
+  test('Audience Depth: persists Learn (via Ctrl+K) and Dev (via Footer toggle) preference and renders contextual glossary tooltips', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -677,10 +677,12 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     const initialMode = await page.evaluate(() => localStorage.getItem('f1_archive_experience_mode') || 'enthusiast');
     expect(initialMode).toBe('enthusiast');
 
-    // Switch to Learn (beginner) mode via direct button
-    const learnBtn = page.getByTestId('mode-btn-beginner');
-    await expect(learnBtn).toBeVisible();
-    await learnBtn.click();
+    // Switch to Learn (beginner) mode via Ctrl+K Search Palette quick action
+    await page.keyboard.press('Control+k');
+    await expect(page.getByTestId('search-palette-dialog')).toBeVisible();
+    const learnAction = page.getByTestId('action-mode-beginner');
+    await expect(learnAction).toBeVisible();
+    await learnAction.click();
 
     // Assert persistence
     const savedLearnMode = await page.evaluate(() => localStorage.getItem('f1_archive_experience_mode'));
@@ -689,8 +691,10 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     // Verify insight banner is rendered in Learn mode
     await expect(page.getByText(/WHY THIS MATTERS/i)).toBeVisible();
 
-    // Switch to Dev mode
-    const devBtn = page.getByTestId('mode-btn-developer');
+    // Switch to Dev mode via Footer toggle
+    const devBtn = page.getByTestId('footer-dev-mode-btn');
+    await devBtn.scrollIntoViewIfNeeded();
+    await expect(devBtn).toBeVisible();
     await devBtn.click();
 
     const savedDevMode = await page.evaluate(() => localStorage.getItem('f1_archive_experience_mode'));
@@ -1021,6 +1025,84 @@ test.describe('F1 Archive — Full Application E2E Suite', () => {
     const labBodyText = await page.locator('#main-content').innerText();
     expect(labBodyText).not.toContain('SF-24');
     expect(labBodyText).toContain('2026 Regulation Spec');
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Visual Fidelity: driver portraits/helmet fallback, bare compare responsiveness, 11 constructor crests, and 3D tyre compound switching', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 1. /drivers: portrait index resolves cleanly, zero thumb.wikimedia/utm_source URLs, helmet SVG always mounted underneath
+    await page.goto('/drivers/HAM');
+    await expect(page.locator('h1')).toContainText('Lewis Hamilton');
+    await expect(page.locator('.drivers-archive-page')).toContainText('McLaren');
+    await expect(page.locator('.drivers-archive-page')).not.toContainText('ROUND #1 Round');
+    const heroHelmet = page.locator('.drivers-archive-page .driver-helmet-avatar-svg').first();
+    await expect(heroHelmet).toBeVisible({ timeout: 10000 });
+    const badImgs = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('img'))
+        .map((i) => i.src)
+        .filter((s) => s.includes('thumb.wikimedia.org') || s.includes('utm_source='))
+    );
+    expect(badImgs).toEqual([]);
+
+    // 1b. Click COMPARE from /drivers and also test bare /drivers/compare (zero query params) responds quickly
+    await page.getByRole('navigation', { name: 'Archive Sub-navigation' }).getByRole('link', { name: 'COMPARE' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /HEAD-TO-HEAD/i })).toBeVisible({ timeout: 5000 });
+    await page.goto('/drivers/compare');
+    await expect(page.getByRole('heading', { level: 1, name: /HEAD-TO-HEAD/i })).toBeVisible({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Era-Normalized' }).click();
+    await expect(page.locator('text=ERA-NORMALIZED CAREER TELEMETRY MATRIX')).toBeVisible({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Raw Totals' }).click();
+    await expect(page.locator('text=RAW CAREER TELEMETRY MATRIX')).toBeVisible({ timeout: 5000 });
+
+    // 2. /drivers/compare?d1=VER&d2=HAM: dual driver avatars render across comparison header
+    await page.goto('/drivers/compare?d1=VER&d2=HAM');
+    await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 10000 });
+    const compareAvatars = page.locator('.driver-helmet-avatar-svg, img[alt="Max Verstappen"], img[alt="Lewis Hamilton"]');
+    expect(await compareAvatars.count()).toBeGreaterThanOrEqual(2);
+
+    // 3. /teams: 11 active 2026 constructors render custom geometric SVG crests & Cadillac principal verified
+    await page.goto('/teams?grid=2026');
+    await expect(page.locator('.teams-archive-page')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.teams-archive-page svg.constructor-crest-mark')).toHaveCount(11);
+
+    // 4. /standings: zero blocked thumb.wikimedia.org or utm_source portrait URLs
+    await page.goto('/standings');
+    await expect(page.locator('.driver-helmet-avatar-svg').first()).toBeVisible({ timeout: 10000 });
+    const standingsBadImgs = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('img'))
+        .map((i) => i.src)
+        .filter((s) => s.includes('thumb.wikimedia.org') || s.includes('utm_source='))
+    );
+    expect(standingsBadImgs).toEqual([]);
+
+    // 5. /lab/ferrari: interactive S/M/H tyre compound switching on modern cars and hidden on 1950s vintage
+    await page.goto('/lab/ferrari?era=2024_ground_effect');
+    await expect(page.locator('#main-content canvas').first()).toBeVisible({ timeout: 15000 });
+    const tyreGroup = page.getByRole('group', { name: 'Tyre Compound Selector' });
+    await expect(tyreGroup).toBeVisible();
+
+    const mediumBtn = page.getByRole('button', { name: 'Tyre compound: Medium' });
+    await mediumBtn.click();
+    await expect(mediumBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/tyre=medium/);
+
+    const hardBtn = page.getByRole('button', { name: 'Tyre compound: Hard' });
+    await hardBtn.click();
+    await expect(hardBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/tyre=hard/);
+
+    const softBtn = page.getByRole('button', { name: 'Tyre compound: Soft' });
+    await softBtn.click();
+    await expect(softBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goto('/lab/ferrari?era=1950s_front_engine');
+    await expect(page.locator('#main-content canvas').first()).toBeVisible({ timeout: 15000 });
+    await expect(tyreGroup).not.toBeVisible();
 
     expect(pageErrors).toEqual([]);
   });

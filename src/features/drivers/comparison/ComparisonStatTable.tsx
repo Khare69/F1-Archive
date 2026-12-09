@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { FallbackImage } from '../../../components/FallbackImage/FallbackImage';
+import { DriverAvatar } from '../../../components/ui/DriverAvatar';
 import {
   type ComparableDriver,
   computeComparisonRows,
@@ -65,22 +65,14 @@ export const ComparisonStatTable: React.FC<ComparisonStatTableProps> = ({
                 </Link>
               </div>
             </div>
-            <div
-              className="w-24 h-24 rounded-md overflow-hidden bg-slate-900 border flex-shrink-0"
-              style={{ borderColor: `${colorA}55` }}
-            >
-              <FallbackImage
-                src={driverA.imageUrl}
-                alt={driverA.name}
-                fallbackText={driverA.id}
-                accentColor={colorA}
-                type="driver"
-                driverCode={driverA.id}
-                driverNumber={driverA.number}
-                championships={driverA.championships}
-                className="w-full h-full object-cover"
-              />
-            </div>
+            <DriverAvatar
+              driverId={driverA.id}
+              driverName={driverA.name}
+              driverCode={driverA.code || driverA.id}
+              teamColor={colorA}
+              size="lg"
+              allowLiveLookup
+            />
           </div>
         </div>
 
@@ -114,22 +106,14 @@ export const ComparisonStatTable: React.FC<ComparisonStatTableProps> = ({
                 </Link>
               </div>
             </div>
-            <div
-              className="w-24 h-24 rounded-md overflow-hidden bg-slate-900 border flex-shrink-0"
-              style={{ borderColor: `${colorB}55` }}
-            >
-              <FallbackImage
-                src={driverB.imageUrl}
-                alt={driverB.name}
-                fallbackText={driverB.id}
-                accentColor={colorB}
-                type="driver"
-                driverCode={driverB.id}
-                driverNumber={driverB.number}
-                championships={driverB.championships}
-                className="w-full h-full object-cover"
-              />
-            </div>
+            <DriverAvatar
+              driverId={driverB.id}
+              driverName={driverB.name}
+              driverCode={driverB.code || driverB.id}
+              teamColor={colorB}
+              size="lg"
+              allowLiveLookup
+            />
           </div>
         </div>
       </div>

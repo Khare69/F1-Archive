@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ActiveAeroMode } from './Regulation2026Overlay';
+import { TYRE_COMPOUND_META, type TyreCompound } from '../carLiveryGenerator';
 
 interface CarViewportControlsProps {
   isAutoRotating: boolean;
@@ -12,6 +13,9 @@ interface CarViewportControlsProps {
   onToggleActiveAeroMode: () => void;
   showHotspots?: boolean;
   onToggleHotspots?: () => void;
+  showTyreSelector?: boolean;
+  tyreCompound?: TyreCompound;
+  onSelectTyreCompound?: (compound: TyreCompound) => void;
 }
 
 export const CarViewportControls: React.FC<CarViewportControlsProps> = ({
@@ -25,7 +29,11 @@ export const CarViewportControls: React.FC<CarViewportControlsProps> = ({
   onToggleActiveAeroMode,
   showHotspots = false,
   onToggleHotspots,
+  showTyreSelector = false,
+  tyreCompound = 'soft',
+  onSelectTyreCompound,
 }) => {
+  const compounds: TyreCompound[] = ['soft', 'medium', 'hard', 'inter', 'wet'];
   return (
     <div
       role="region"
@@ -84,6 +92,31 @@ export const CarViewportControls: React.FC<CarViewportControlsProps> = ({
         >
           📍 HOTSPOTS: {showHotspots ? 'ON' : 'OFF'}
         </button>
+      )}
+
+      {showTyreSelector && onSelectTyreCompound && (
+        <div role="group" aria-label="Tyre Compound Selector" className="inline-flex items-center gap-1 rounded border border-white/10 bg-black/30 p-0.5">
+          {compounds.map((comp) => {
+            const meta = TYRE_COMPOUND_META[comp];
+            const active = tyreCompound === comp;
+            return (
+              <button
+                key={comp}
+                type="button"
+                onClick={() => onSelectTyreCompound(comp)}
+                aria-pressed={active}
+                aria-label={`Tyre compound: ${meta.label}`}
+                title={meta.label}
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold transition-colors ${
+                  active ? 'bg-white/15 text-white' : 'text-[#8494AB] hover:text-white'
+                }`}
+              >
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: meta.color }} />
+                <span>{meta.short}</span>
+              </button>
+            );
+          })}
+        </div>
       )}
 
       {is2026Era && (

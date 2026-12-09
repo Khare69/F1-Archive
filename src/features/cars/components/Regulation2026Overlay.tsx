@@ -1,5 +1,4 @@
-import React, { useMemo } from 'react';
-import * as THREE from 'three';
+import React from 'react';
 import type { PartHoverInfo } from '../InteractiveCarModel';
 
 export type ActiveAeroMode = 'corner' | 'straight';
@@ -22,12 +21,6 @@ export const Regulation2026Overlay: React.FC<Regulation2026OverlayProps> = ({
   onHoverPart,
   accentColor = '#00ffcc'
 }) => {
-  // 1. Box geometries for era dimension comparison
-  // 2022-2025 Car: 3.6m wheelbase, 2.0m width, 800kg weight
-  const box2022 = useMemo(() => new THREE.BoxGeometry(5.25, 0.96, 1.96), []);
-  // 2026 Car: 3.4m wheelbase (-200mm), 1.9m width (-100mm), 768kg weight (-32kg)
-  const box2026 = useMemo(() => new THREE.BoxGeometry(4.88, 0.94, 1.82), []);
-
   const handlePointerOver = (
     e: { stopPropagation: () => void },
     name: string,
@@ -50,7 +43,8 @@ export const Regulation2026Overlay: React.FC<Regulation2026OverlayProps> = ({
   return (
     <group position={[0, 0, 0]}>
       {/* ── 2022-2025 Era Baseline Wireframe (Amber Dim) ── */}
-      <mesh position={[0.05, 0.48, 0]} geometry={box2022}>
+      <mesh position={[0.05, 0.48, 0]}>
+        <boxGeometry args={[5.25, 0.96, 1.96]} />
         <meshBasicMaterial
           color="#f59e0b"
           wireframe
@@ -61,7 +55,8 @@ export const Regulation2026Overlay: React.FC<Regulation2026OverlayProps> = ({
       </mesh>
 
       {/* ── 2026 "Nimble Car" Regulations Wireframe (Neon Cyan) ── */}
-      <mesh position={[0.05, 0.47, 0]} geometry={box2026}>
+      <mesh position={[0.05, 0.47, 0]}>
+        <boxGeometry args={[4.88, 0.94, 1.82]} />
         <meshBasicMaterial
           color={accentColor}
           wireframe

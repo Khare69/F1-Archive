@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RaceHistorian } from './RaceHistorian';
+import { RaceHistorian, pickHistorianChartColumns } from './RaceHistorian';
 import { sqlClient } from './sqlClient';
 import { ExperienceModeProvider } from '../../contexts/ExperienceModeContext';
 import type { HistorianQueryResult } from './types';
@@ -26,8 +26,8 @@ vi.mock('./sqlClient', () => {
           { id: 'monza', name: 'Monza', aliases: ['autodromo nazionale di monza'] }
         ]
       }),
-      executeQuery: vi.fn().mockImplementation(async (sql: string): Promise<HistorianQueryResult> => {
-        if (sql.includes('ayrton-senna') && sql.includes('alain-prost')) {
+      executeQuery: vi.fn().mockImplementation(async (sql: string, params?: (string | number)[]): Promise<HistorianQueryResult> => {
+        if ((sql.includes('ayrton-senna') && sql.includes('alain-prost')) || (params?.includes('ayrton-senna') && params?.includes('alain-prost'))) {
           return {
             status: 'ok',
             queryTitle: '1988 Ayrton Senna vs Alain Prost (The 11-Best Rule)',
@@ -50,7 +50,7 @@ vi.mock('./sqlClient', () => {
           };
         }
 
-        if (sql.includes('Fernando Alonso') || sql.includes('fernando-alonso') || sql.includes('Alonso')) {
+        if (sql.includes('Fernando Alonso') || sql.includes('fernando-alonso') || sql.includes('Alonso') || params?.includes('fernando-alonso')) {
           return {
             status: 'ok',
             queryTitle: 'Fernando Alonso Profile',
@@ -129,6 +129,22 @@ const renderWithRouter = (ui: React.ReactElement) => {
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           {ui}
         </BrowserRouter>
+      </ExperienceModeProvider>
+    </QueryClientProvider>
+  );
+};
+
+const renderWithMemoryRouter = (ui: React.ReactElement, initialEntries: string[]) => {
+  const queryClient = createTestQueryClient();
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ExperienceModeProvider>
+        <MemoryRouter
+          initialEntries={initialEntries}
+          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        >
+          {ui}
+        </MemoryRouter>
       </ExperienceModeProvider>
     </QueryClientProvider>
   );
@@ -229,5 +245,52 @@ describe('RaceHistorian Component', () => {
     const tableBtn = screen.getByRole('button', { name: /^TABLE$/i });
     fireEvent.click(tableBtn);
     expect(tableBtn).toHaveClass('active');
+  });
+
+  it('hydrates ?q= URL parameter on mount instead of running Preset 0', async () => {
+    renderWithMemoryRouter(<RaceHistorian />, ['/historian?q=Tell%20me%20about%20Fernando%20Alonso']);
+
+    expect(await screen.findByText(/Fernando Alonso Career Overview/i)).toBeInTheDocument();
+    expect(sqlClient.executeQuery).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sqlClient.executeQuery).mock.calls[0]?.[1]).toEqual(['fernando-alonso']);
+    expect(
+      screen.getByRole('button', { name: 'Top 10 All-Time Grand Prix Winners' })
+    ).not.toHaveClass('selected');
+  });
+
+  it('renders a prominent error banner and retry button outside the collapsed SQL pane when query execution fails', async () => {
+    vi.mocked(sqlClient.executeQuery).mockRejectedValueOnce(new Error('SQLite syntax error near FROM'));
+
+    renderWithMemoryRouter(<RaceHistorian />, ['/historian']);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/SQLite syntax error near FROM/i);
+    expect(screen.queryByText(/LIVE SQL EDITOR/i)).not.toBeInTheDocument();
+
+    const retryBtn = screen.getByRole('button', { name: /Retry Query/i });
+    fireEvent.click(retryBtn);
+    await waitFor(() => {
+      expect(sqlClient.executeQuery).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('renders only a single export bar even when the SQL editor is expanded', async () => {
+    window.localStorage.setItem('f1_archive_experience_mode', 'developer');
+    renderWithMemoryRouter(<RaceHistorian />, ['/historian']);
+
+    expect(await screen.findByText(/LIVE SQL EDITOR/i)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /EXPORT CSV/i })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /EXPORT JSON/i })).toHaveLength(1);
+  });
+
+  it('skips ordinal and year columns when picking chart label and metric columns', () => {
+    const picked = pickHistorianChartColumns([
+      { key: 'position', label: 'POS', type: 'number' },
+      { key: 'year', label: 'YEAR', type: 'number' },
+      { key: 'driver', label: 'DRIVER', type: 'string' },
+      { key: 'points', label: 'POINTS', type: 'number' },
+    ]);
+    expect(picked.labelCol?.key).toBe('driver');
+    expect(picked.numericCol?.key).toBe('points');
   });
 });

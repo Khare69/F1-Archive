@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Info, X, ChevronRight } from 'lucide-react';
+import { Info, X } from 'lucide-react';
 import { useExperienceMode } from '../../contexts/ExperienceModeContext';
 
 export interface InsightBannerProps {

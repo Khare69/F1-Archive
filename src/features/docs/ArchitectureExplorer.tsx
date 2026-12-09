@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Database, Cpu, Layers, BookOpen, ExternalLink, Terminal, Shield, CheckCircle } from 'lucide-react';
+import { Database, Cpu, Layers, BookOpen, Terminal, Shield, CheckCircle } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { sqlClient } from '../historian/sqlClient';
@@ -121,11 +121,11 @@ export const ArchitectureExplorer: React.FC = () => {
               </div>
               <div className="p-4 rounded-[4px] bg-[#11151E] border border-white/8">
                 <span className="text-[10px] font-mono text-amber-400 uppercase tracking-widest block mb-1">04 // EXECUTION</span>
-                <h4 className="text-sm font-bold text-white mb-2">Dual-Tier SQL</h4>
+                <h4 className="text-sm font-bold text-white mb-2">Browser SQLite-WASM</h4>
                 <ul className="text-xs text-neutral-400 space-y-1 font-mono">
-                  <li>• SQLite-WASM Worker (Tier 1)</li>
+                  <li>• SQLite-WASM Web Worker</li>
                   <li>• 3,000ms Hard Execution Cap</li>
-                  <li>• Optional FastAPI set_authorizer()</li>
+                  <li>• Read-Only PRAGMA query_only = ON</li>
                 </ul>
               </div>
             </div>
@@ -177,8 +177,8 @@ export const ArchitectureExplorer: React.FC = () => {
                   <CheckCircle className="w-4 h-4 text-emerald-400" /> Blender Python 5-Era Vehicle Lab
                 </h4>
                 <p className="text-xs text-neutral-300 leading-relaxed font-mono">
-                  Five historical era models (1950, 1967, 1988, 2014, 2026) exported via parametric Blender Python (bpy).
-                  Standardized native orientation (+X Nose, +Z Roof), real-world dimensions, and Draco compression under 1 MB.
+                  Five historical era models (1950s, 1988, 2004, 2024, 2026) exported via parametric Blender Python (bpy).
+                  Standardized native orientation (+X Nose, +Z Roof), real-world dimensions, and Draco compression under 1.5 MB total.
                 </p>
               </div>
             </div>
@@ -207,6 +207,15 @@ export const ArchitectureExplorer: React.FC = () => {
               <div className="flex items-center gap-2 text-white font-bold"><Shield className="w-4 h-4 text-crimson" /> Data Attribution &amp; Trademarks</div>
               <p>This website is unofficial and is not associated in any way with the Formula 1 companies. F1, FORMULA ONE, FORMULA 1, FIA FORMULA ONE WORLD CHAMPIONSHIP, GRAND PRIX are trademarks of Formula One Licensing B.V.</p>
               <p>F1DB (CC-BY-4.0) • bacinger/f1-circuits (MIT) • Open-Meteo SRTM (CC-BY-4.0).</p>
+              <p>
+                3D Chassis (CC-BY-4.0):{' '}
+                <a href="https://skfb.ly/p9B9P" target="_blank" rel="noreferrer" className="underline hover:text-white">&ldquo;Mercedes-Benz W196&rdquo;</a> (The_Nuke_Remolacha) •{' '}
+                <a href="https://skfb.ly/pMXw8" target="_blank" rel="noreferrer" className="underline hover:text-white">&ldquo;McLaren MP4/4&rdquo;</a> (Yuvan Shankar) •{' '}
+                <a href="https://skfb.ly/pOKtA" target="_blank" rel="noreferrer" className="underline hover:text-white">&ldquo;2004 Ferrari F2004&rdquo;</a>,{' '}
+                <a href="https://skfb.ly/pKW6t" target="_blank" rel="noreferrer" className="underline hover:text-white">&ldquo;2024 Redbull RB20&rdquo;</a>,{' '}
+                <a href="https://skfb.ly/pOxLv" target="_blank" rel="noreferrer" className="underline hover:text-white">&ldquo;2026 Ferrari SF-26&rdquo;</a> (Dave Love SketchFab).
+              </p>
+              <p>Driver Portraits: Wikimedia Commons &amp; Wikipedia REST API (CC-BY-SA / public domain), with inline SVG helmet fallbacks.</p>
             </div>
           </TabsContent>
         </Tabs>

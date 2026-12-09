@@ -50,16 +50,18 @@ export function buildStintPaceOptions(result: StrategySimulationResult): ECOptio
   return {
     backgroundColor: 'transparent',
     grid: {
-      left: 45,
-      right: 25,
-      top: 30,
+      left: 56,
+      right: 22,
+      top: 76,
       bottom: 25,
       containLabel: true,
     },
     legend: {
       show: true,
-      top: 0,
-      right: 10,
+      top: 4,
+      left: 8,
+      right: 8,
+      itemGap: 10,
       textStyle: {
         color: F1_CHART_THEME.primaryText,
         fontFamily: F1_CHART_THEME.fontMono,
@@ -113,11 +115,13 @@ export function buildStintPaceOptions(result: StrategySimulationResult): ECOptio
     yAxis: {
       type: 'value',
       name: 'LAP SEC',
+      nameLocation: 'middle',
+      nameRotate: 90,
+      nameGap: 48,
       nameTextStyle: {
         color: F1_CHART_THEME.axisLabel,
         fontFamily: F1_CHART_THEME.fontMono,
         fontSize: 10,
-        align: 'left',
       },
       scale: true,
       splitLine: { lineStyle: { color: F1_CHART_THEME.gridLine } },

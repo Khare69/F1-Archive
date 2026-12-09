@@ -36,21 +36,22 @@ export const PitWallAnalytics: React.FC<PitWallAnalyticsProps> = ({
                   : 'border-white/10 bg-[#11151E]'
               }`}
             >
-              {isWinner && (
-                <div className="absolute top-2 right-2 rounded bg-[#E10600] px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-white">
-                  OPTIMAL STRATEGY
-                </div>
-              )}
-
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: strat.color }}
-                  />
-                  <h4 className="font-display text-sm font-bold text-white truncate">
-                    {strat.name}
-                  </h4>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: strat.color }}
+                    />
+                    <h4 className="font-display text-sm font-bold text-white truncate">
+                      {strat.name}
+                    </h4>
+                  </div>
+                  {isWinner && (
+                    <span className="shrink-0 rounded bg-[#E10600] px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-white">
+                      OPTIMAL STRATEGY
+                    </span>
+                  )}
                 </div>
 
                 <div className="font-mono text-xs text-[#8494AB] mb-3">
