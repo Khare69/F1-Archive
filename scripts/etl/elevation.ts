@@ -10,6 +10,12 @@ export interface ElevationCache {
   [coordKey: string]: number; // key: "lat,lng" rounded to 5 decimal places -> elevation in meters
 }
 
+export interface ElevationLookupResult {
+  elevations: number[];
+  elevationSource: 'open-meteo-srtm' | 'unavailable';
+  missingCount: number;
+}
+
 const BATCH_SIZE = 80;
 
 function makeKey(lat: number, lng: number): string {
@@ -52,9 +58,14 @@ export class ElevationService {
   }
 
   /**
-   * Fetches real elevations (in meters) for an array of [lng, lat] coordinates.
+   * Fetches real elevations (in meters) for an array of [lng, lat] coordinates
+   * along with availability metadata (`open-meteo-srtm` vs `unavailable`).
    */
-  public async getElevationsForPoints(points: [number, number][]): Promise<number[]> {
+  public async getElevationsWithStatus(points: [number, number][]): Promise<ElevationLookupResult> {
+    if (points.length === 0) {
+      return { elevations: [], elevationSource: 'unavailable', missingCount: 0 };
+    }
+
     const results: number[] = new Array(points.length).fill(0);
     const missingIndices: number[] = [];
     const missingCoords: [number, number][] = [];
@@ -70,9 +81,19 @@ export class ElevationService {
       }
     }
 
-    if (missingCoords.length === 0 || this.skipNetwork) {
-      return results;
+    if (missingCoords.length === 0) {
+      return { elevations: results, elevationSource: 'open-meteo-srtm', missingCount: 0 };
     }
+
+    if (this.skipNetwork) {
+      return {
+        elevations: results,
+        elevationSource: 'unavailable',
+        missingCount: missingCoords.length,
+      };
+    }
+
+    let resolvedMissing = 0;
 
     // Query in batches
     for (let b = 0; b < missingCoords.length; b += BATCH_SIZE) {
@@ -90,13 +111,16 @@ export class ElevationService {
         if (res.ok) {
           const json = (await res.json()) as { elevation?: number[] };
           if (Array.isArray(json.elevation)) {
-            for (let k = 0; k < json.elevation.length; k++) {
-              const elevM = Number((json.elevation[k] ?? 0).toFixed(1));
+            for (let k = 0; k < Math.min(json.elevation.length, batchCoords.length); k++) {
+              const rawVal = json.elevation[k];
+              if (typeof rawVal !== 'number' || !Number.isFinite(rawVal)) continue;
+              const elevM = Number(rawVal.toFixed(1));
               const originalIdx = batchIndices[k];
               const [lng, lat] = batchCoords[k];
               const key = makeKey(lat, lng);
               this.cache[key] = elevM;
               results[originalIdx] = elevM;
+              resolvedMissing++;
               this.dirty = true;
             }
           }
@@ -111,6 +135,19 @@ export class ElevationService {
     }
 
     this.saveCache();
-    return results;
+    const unresolved = missingCoords.length - resolvedMissing;
+    return {
+      elevations: results,
+      elevationSource: unresolved === 0 ? 'open-meteo-srtm' : 'unavailable',
+      missingCount: unresolved,
+    };
+  }
+
+  /**
+   * Fetches real elevations (in meters) for an array of [lng, lat] coordinates.
+   */
+  public async getElevationsForPoints(points: [number, number][]): Promise<number[]> {
+    const { elevations } = await this.getElevationsWithStatus(points);
+    return elevations;
   }
 }

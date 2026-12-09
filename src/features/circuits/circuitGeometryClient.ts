@@ -23,10 +23,17 @@ export async function fetchCircuitGeometry(circuitId: string): Promise<CircuitGe
   }
   const raw = await response.json();
 
-  // Infer elevationSource based on presence of real SRTM elevation numbers
+  // Infer elevationSource based on presence of real non-zero SRTM elevation relief
+  const hasNonFlatVerticalRelief =
+    Array.isArray(raw.coordinates) &&
+    raw.coordinates.some(
+      (pt: unknown) =>
+        Array.isArray(pt) && typeof pt[1] === 'number' && Number.isFinite(pt[1]) && Math.abs(pt[1]) > 0
+    );
   const hasRealElevation =
-    (raw.elevationMinM != null && raw.elevationMaxM != null) ||
-    (raw.elevationDeltaM != null && raw.elevationDeltaM > 0);
+    typeof raw.elevationDeltaM === 'number' &&
+    raw.elevationDeltaM > 0 &&
+    hasNonFlatVerticalRelief;
 
   const rawPayload = {
     ...raw,

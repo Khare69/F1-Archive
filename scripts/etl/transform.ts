@@ -343,6 +343,74 @@ export function normalizeTeamId(id: string): string {
   return clean;
 }
 
+export interface ProjectedTrackElevation {
+  spline: [number, number, number][];
+  elevationMinM: number | null;
+  elevationMaxM: number | null;
+  elevationDeltaM: number | null;
+  elevationSource: 'open-meteo-srtm' | 'unavailable';
+}
+
+interface ExistingCircuitElevationData {
+  coordinates: [number, number, number][];
+  elevationMinM: number;
+  elevationMaxM: number;
+  elevationDeltaM: number;
+  elevationSource?: 'open-meteo-srtm';
+}
+
+function hasNonFlatVerticalRelief(coords: unknown): coords is [number, number, number][] {
+  return (
+    Array.isArray(coords) &&
+    coords.length >= 3 &&
+    coords.some(
+      (pt) =>
+        Array.isArray(pt) &&
+        pt.length >= 3 &&
+        typeof pt[1] === 'number' &&
+        Number.isFinite(pt[1]) &&
+        Math.abs(pt[1]) > 0
+    )
+  );
+}
+
+export function readExistingCircuitElevation(
+  existingCircuitsDir: string | undefined,
+  circuitId: string
+): ExistingCircuitElevationData | null {
+  if (!existingCircuitsDir) return null;
+  const filePath = path.join(existingCircuitsDir, `${circuitId}.json`);
+  if (!fs.existsSync(filePath)) return null;
+
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
+    if (parsed.elevationSource === 'unavailable') return null;
+    if (
+      typeof parsed.elevationDeltaM !== 'number' ||
+      !Number.isFinite(parsed.elevationDeltaM) ||
+      parsed.elevationDeltaM <= 0 ||
+      typeof parsed.elevationMinM !== 'number' ||
+      !Number.isFinite(parsed.elevationMinM) ||
+      typeof parsed.elevationMaxM !== 'number' ||
+      !Number.isFinite(parsed.elevationMaxM) ||
+      !hasNonFlatVerticalRelief(parsed.coordinates)
+    ) {
+      return null;
+    }
+
+    return {
+      coordinates: parsed.coordinates,
+      elevationMinM: parsed.elevationMinM,
+      elevationMaxM: parsed.elevationMaxM,
+      elevationDeltaM: parsed.elevationDeltaM,
+      elevationSource:
+        parsed.elevationSource === 'open-meteo-srtm' ? 'open-meteo-srtm' : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Projects WGS84 GeoJSON [lng, lat] coordinates into 3D Three.js coordinates [x, y, z]
  * enriched with real meters elevation from Open-Meteo.
@@ -350,12 +418,7 @@ export function normalizeTeamId(id: string): string {
 export async function projectTrackCoordinatesWithElevation(
   coords: [number, number][],
   elevationService: ElevationService
-): Promise<{
-  spline: [number, number, number][];
-  elevationMinM: number;
-  elevationMaxM: number;
-  elevationDeltaM: number;
-}> {
+): Promise<ProjectedTrackElevation> {
   if (!coords || coords.length < 3) {
     throw new Error('Track coordinates must contain at least 3 points');
   }
@@ -401,8 +464,25 @@ export async function projectTrackCoordinatesWithElevation(
     targetCoords = pts.filter((_, idx) => idx % step === 0);
   }
 
-  // Fetch real elevations in meters
-  const realElevations = await elevationService.getElevationsForPoints(targetCoords);
+  // Fetch real elevations in meters with availability metadata
+  const elevationResult = await elevationService.getElevationsWithStatus(targetCoords);
+  if (elevationResult.elevationSource === 'unavailable') {
+    const flatSpline = targetPts.map(([x, z]) => [
+      Number((x * scale).toFixed(3)),
+      0,
+      Number((z * scale).toFixed(3)),
+    ] as [number, number, number]);
+
+    return {
+      spline: flatSpline,
+      elevationMinM: null,
+      elevationMaxM: null,
+      elevationDeltaM: null,
+      elevationSource: 'unavailable',
+    };
+  }
+
+  const realElevations = elevationResult.elevations;
   const elevMin = Math.min(...realElevations);
   const elevMax = Math.max(...realElevations);
   const elevDelta = Number((elevMax - elevMin).toFixed(1));
@@ -425,7 +505,8 @@ export async function projectTrackCoordinatesWithElevation(
     spline,
     elevationMinM: elevMin,
     elevationMaxM: elevMax,
-    elevationDeltaM: elevDelta
+    elevationDeltaM: elevDelta,
+    elevationSource: 'open-meteo-srtm',
   };
 }
 
@@ -448,15 +529,28 @@ export function generateProceduralTrack(id: string, turns = 14): [number, number
   return pts;
 }
 
+export interface CircuitSplineArtifact {
+  circuitId: string;
+  coordinates: [number, number, number][];
+  elevationMinM: number | null;
+  elevationMaxM: number | null;
+  elevationDeltaM: number | null;
+  elevationSource?: 'open-meteo-srtm' | 'unavailable';
+}
+
 export interface TransformOutputs {
   seasons: any[];
   constructors: any[];
   drivers: any[];
   circuits: any[];
   meta: any;
-  circuitSplines: Map<string, { circuitId: string; coordinates: [number, number, number][]; elevationMinM?: number; elevationMaxM?: number; elevationDeltaM?: number }>;
+  circuitSplines: Map<string, CircuitSplineArtifact>;
   seasonClassifications: Map<number, any>;
   teammates: Record<string, any>;
+}
+
+export interface TransformOptions {
+  existingCircuitsDir?: string;
 }
 
 /**
@@ -466,7 +560,8 @@ export async function transformF1Data(
   f1dbDir: string,
   geoJsonPath: string,
   elevationService: ElevationService,
-  releaseTag: string
+  releaseTag: string,
+  options: TransformOptions = {}
 ): Promise<TransformOutputs> {
   console.log('🔄 Loading raw F1DB datasets...');
   const readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(f1dbDir, file), 'utf-8'));
@@ -578,28 +673,76 @@ export async function transformF1Data(
     const cleanPlace = (rc.placeName || '').toLowerCase().replace(/[^\w]/g, '');
 
     const geoMatch = geoMap.get(cId) || geoMap.get(cleanName) || geoMap.get(cleanPlace);
-    let splineMeta: any;
+    let splineMeta: {
+      spline: [number, number, number][];
+      elevationMinM: number | null;
+      elevationMaxM: number | null;
+      elevationDeltaM: number | null;
+      elevationSource?: 'open-meteo-srtm' | 'unavailable';
+    };
 
     if (geoMatch && geoMatch.geometry && geoMatch.geometry.coordinates) {
       splineMeta = await projectTrackCoordinatesWithElevation(geoMatch.geometry.coordinates, elevationService);
+
+      // Preserve existing committed SRTM elevation when network fetch was skipped or unavailable
+      if (splineMeta.elevationSource === 'unavailable') {
+        const existingElev = readExistingCircuitElevation(options.existingCircuitsDir, cId);
+        if (existingElev) {
+          const preservedSpline: [number, number, number][] =
+            existingElev.coordinates.length === splineMeta.spline.length
+              ? existingElev.coordinates
+              : splineMeta.spline.map(([x, _y, z], idx) => {
+                  const srcIdx = Math.min(
+                    existingElev.coordinates.length - 1,
+                    Math.round(
+                      (idx / Math.max(1, splineMeta.spline.length - 1)) *
+                        (existingElev.coordinates.length - 1)
+                    )
+                  );
+                  return [x, existingElev.coordinates[srcIdx][1], z];
+                });
+
+          splineMeta = {
+            spline: preservedSpline,
+            elevationMinM: existingElev.elevationMinM,
+            elevationMaxM: existingElev.elevationMaxM,
+            elevationDeltaM: existingElev.elevationDeltaM,
+            elevationSource: existingElev.elevationSource,
+          };
+        }
+      }
     } else {
-      const fallbackSpline = generateProceduralTrack(cId, rc.turns || 14);
-      splineMeta = {
-        spline: fallbackSpline,
-        elevationMinM: 0,
-        elevationMaxM: 25,
-        elevationDeltaM: 25
-      };
+      const existingElev = readExistingCircuitElevation(options.existingCircuitsDir, cId);
+      if (existingElev) {
+        splineMeta = {
+          spline: existingElev.coordinates,
+          elevationMinM: existingElev.elevationMinM,
+          elevationMaxM: existingElev.elevationMaxM,
+          elevationDeltaM: existingElev.elevationDeltaM,
+          elevationSource: existingElev.elevationSource,
+        };
+      } else {
+        const fallbackSpline = generateProceduralTrack(cId, rc.turns || 14);
+        splineMeta = {
+          spline: fallbackSpline,
+          elevationMinM: null,
+          elevationMaxM: null,
+          elevationDeltaM: null,
+          elevationSource: 'unavailable',
+        };
+      }
     }
 
     // Save spline for public/data/circuits/<cId>.json
-    circuitSplines.set(cId, {
+    const splineArtifact: CircuitSplineArtifact = {
       circuitId: cId,
       coordinates: splineMeta.spline,
       elevationMinM: splineMeta.elevationMinM,
       elevationMaxM: splineMeta.elevationMaxM,
-      elevationDeltaM: splineMeta.elevationDeltaM
-    });
+      elevationDeltaM: splineMeta.elevationDeltaM,
+      ...(splineMeta.elevationSource ? { elevationSource: splineMeta.elevationSource } : {}),
+    };
+    circuitSplines.set(cId, splineArtifact);
 
     // Circuit stats
     const cRaces = racesByCircuit.get(cId) || [];

@@ -10,7 +10,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { buildGitHubHeaders, readLocalMetaVersion } from './extract';
+import {
+  buildGitHubHeaders,
+  extractF1DBSqliteForTag,
+  readLocalMetaVersion,
+} from './extract';
 import { buildBrowserSqlite } from './build-browser-sqlite';
 
 export type GatekeeperMode = 'dev' | 'build';
@@ -25,6 +29,7 @@ export interface CheckAndSyncOptions {
 
 export interface CheckAndSyncDeps {
   fetchLatestTag?: () => Promise<string | null>;
+  extractSourceSqlite?: (opts: { cacheDir: string; releaseTag: string }) => Promise<void> | void;
   runSyncData?: (opts: { rootDir: string; skipElevationFetch: boolean }) => void;
   runBuildBrowserDb?: () => void;
   now?: () => number;
@@ -122,6 +127,11 @@ export async function checkAndSync(
   const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
   const now = deps.now ?? (() => Date.now());
   const fetchLatestTag = deps.fetchLatestTag ?? (() => fetchLatestGitHubReleaseTag());
+  const extractSourceSqlite =
+    deps.extractSourceSqlite ??
+    (async ({ cacheDir: dir, releaseTag }) => {
+      await extractF1DBSqliteForTag(dir, releaseTag);
+    });
   const runSyncData = deps.runSyncData ?? defaultRunSyncData;
   const runBuildBrowserDb = deps.runBuildBrowserDb ?? buildBrowserSqlite;
 
@@ -218,14 +228,17 @@ export async function checkAndSync(
       return { action: 'built-db', reason: 'missing-browser-db', localVersion, latestTag };
     }
 
+    // Committed JSONs already match latestTag; only f1db-browser.sqlite (+ possibly source cache) is missing.
+    // Download only f1db-sqlite.zip and build f1db-browser.sqlite without regenerating public/data/**/*.json.
     console.log(
-      `[check-and-sync] Browser SQLite DB missing (v${localVersion}); running F1DB ETL sync...`
+      `[check-and-sync] Data JSONs at v${localVersion} match latest; provisioning f1db.sqlite and building public/data/f1db-browser.sqlite...`
     );
-    runSyncData({ rootDir, skipElevationFetch });
+    await extractSourceSqlite({ cacheDir, releaseTag: latestTag });
+    runBuildBrowserDb();
     writeCooldownStamp(cooldownStampPath, now());
     return {
-      action: 'synced',
-      reason: 'missing-browser-db-and-cache',
+      action: 'built-db',
+      reason: 'missing-browser-db-sqlite-only',
       localVersion,
       latestTag,
     };

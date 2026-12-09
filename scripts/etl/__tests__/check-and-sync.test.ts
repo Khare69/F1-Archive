@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { checkAndSync, parseCliArgs, DEFAULT_COOLDOWN_MS } from '../check-and-sync';
+import { ElevationService } from '../elevation';
+import { projectTrackCoordinatesWithElevation, readExistingCircuitElevation } from '../transform';
 
 function createTempWorkspace(opts: {
   metaVersion?: string;
@@ -161,7 +163,7 @@ describe('check-and-sync gatekeeper', () => {
     expect(runSyncData).not.toHaveBeenCalled();
   });
 
-  it('runs full sync in build mode when browser DB and source cache are both missing', async () => {
+  it('uses SQLite-only rebuild path in build mode when meta.json matches latest and source cache is missing', async () => {
     const rootDir = createTempWorkspace({
       metaVersion: '2026.22.0',
       hasBrowserDb: false,
@@ -169,22 +171,32 @@ describe('check-and-sync gatekeeper', () => {
     });
     tempDirs.push(rootDir);
 
+    const extractSourceSqlite = vi.fn(async () => {});
+    const runBuildBrowserDb = vi.fn();
     const runSyncData = vi.fn();
+
     const res = await checkAndSync(
       { mode: 'build', rootDir, skipDataSync: false, skipElevationFetch: true },
       {
         fetchLatestTag: async () => '2026.22.0',
+        extractSourceSqlite,
+        runBuildBrowserDb,
         runSyncData,
       }
     );
 
     expect(res).toEqual({
-      action: 'synced',
-      reason: 'missing-browser-db-and-cache',
+      action: 'built-db',
+      reason: 'missing-browser-db-sqlite-only',
       localVersion: '2026.22.0',
       latestTag: '2026.22.0',
     });
-    expect(runSyncData).toHaveBeenCalledWith({ rootDir, skipElevationFetch: true });
+    expect(extractSourceSqlite).toHaveBeenCalledWith({
+      cacheDir: path.join(rootDir, 'scripts', '.cache'),
+      releaseTag: '2026.22.0',
+    });
+    expect(runBuildBrowserDb).toHaveBeenCalledTimes(1);
+    expect(runSyncData).not.toHaveBeenCalled();
   });
 
   it('degrades gracefully offline in dev mode but throws in build mode when browser DB is missing', async () => {
@@ -203,5 +215,62 @@ describe('check-and-sync gatekeeper', () => {
         { fetchLatestTag: async () => null }
       )
     ).rejects.toThrow(/public\/data\/f1db-browser\.sqlite is missing/);
+  });
+
+  it('marks uncached skip-network elevation lookups unavailable instead of zeroing as SRTM and preserves real disk SRTM data', async () => {
+    const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'f1-elev-cache-'));
+    const circuitsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'f1-elev-circuits-'));
+    tempDirs.push(cacheDir, circuitsDir);
+
+    const elevationService = new ElevationService(cacheDir, { skipNetwork: true });
+    const coords: [number, number][] = [
+      [5.971, 50.437],
+      [5.972, 50.438],
+      [5.973, 50.437],
+      [5.971, 50.436],
+    ];
+    const projected = await projectTrackCoordinatesWithElevation(coords, elevationService);
+
+    expect(projected.elevationSource).toBe('unavailable');
+    expect(projected.elevationMinM).toBeNull();
+    expect(projected.elevationMaxM).toBeNull();
+    expect(projected.elevationDeltaM).toBeNull();
+    expect(projected.spline.every((pt) => pt[1] === 0)).toBe(true);
+
+    // Real SRTM file on disk is preserved
+    fs.writeFileSync(
+      path.join(circuitsDir, 'spa-francorchamps.json'),
+      JSON.stringify({
+        circuitId: 'spa-francorchamps',
+        coordinates: [
+          [-1, 0.2, -1],
+          [0, 1.8, 0],
+          [1, 0, 1],
+        ],
+        elevationMinM: 365,
+        elevationMaxM: 468,
+        elevationDeltaM: 103,
+      })
+    );
+    const preserved = readExistingCircuitElevation(circuitsDir, 'spa-francorchamps');
+    expect(preserved).not.toBeNull();
+    expect(preserved?.elevationDeltaM).toBe(103);
+
+    // Flat/zeroed file on disk is rejected
+    fs.writeFileSync(
+      path.join(circuitsDir, 'zeroed-track.json'),
+      JSON.stringify({
+        circuitId: 'zeroed-track',
+        coordinates: [
+          [-1, 0, -1],
+          [0, 0, 0],
+          [1, 0, 1],
+        ],
+        elevationMinM: 0,
+        elevationMaxM: 0,
+        elevationDeltaM: 0,
+      })
+    );
+    expect(readExistingCircuitElevation(circuitsDir, 'zeroed-track')).toBeNull();
   });
 });

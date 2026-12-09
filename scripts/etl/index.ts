@@ -34,7 +34,10 @@ async function runETL() {
       extraction.f1dbDir,
       extraction.geoJsonPath,
       elevationService,
-      extraction.releaseTag
+      extraction.releaseTag,
+      {
+        existingCircuitsDir: path.join(ROOT_DIR, 'public', 'data', 'circuits'),
+      }
     );
 
     // Stage 4: Validation

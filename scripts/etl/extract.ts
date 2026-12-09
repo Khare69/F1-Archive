@@ -145,6 +145,63 @@ function removeIfExists(targetPath: string): void {
 }
 
 /**
+ * Downloads and extracts only `f1db-sqlite.zip` for a resolved release tag into `cacheDir/f1db.sqlite`.
+ */
+export async function extractF1DBSqliteForTag(
+  cacheDir: string,
+  releaseTag: string,
+  options: { forceRefresh?: boolean; preserveExistingTagStamp?: boolean } = {}
+): Promise<string> {
+  fs.mkdirSync(cacheDir, { recursive: true });
+
+  const sqlitePath = path.join(cacheDir, 'f1db.sqlite');
+  const dbPath = path.join(cacheDir, 'f1db.db');
+  const sqliteZipPath = path.join(cacheDir, 'f1db-sqlite.zip');
+  const f1dbDir = path.join(cacheDir, 'f1db');
+  const jsonZipPath = path.join(cacheDir, 'f1db-json-splitted.zip');
+  const tagStampPath = path.join(cacheDir, TAG_STAMP_FILENAME);
+
+  const cachedTag = fs.existsSync(tagStampPath)
+    ? fs.readFileSync(tagStampPath, 'utf-8').trim()
+    : null;
+
+  if (options.forceRefresh || (cachedTag && cachedTag !== releaseTag)) {
+    removeIfExists(sqliteZipPath);
+    removeIfExists(dbPath);
+    removeIfExists(sqlitePath);
+    if (!options.preserveExistingTagStamp) {
+      removeIfExists(jsonZipPath);
+      removeIfExists(f1dbDir);
+      removeIfExists(tagStampPath);
+    }
+  }
+
+  if (!fs.existsSync(sqlitePath) || cachedTag !== releaseTag) {
+    if (!fs.existsSync(sqliteZipPath)) {
+      const sqliteUrl = `https://github.com/${F1DB_REPO}/releases/download/v${releaseTag}/f1db-sqlite.zip`;
+      console.log(`🌐 Downloading F1DB SQLite artifact v${releaseTag}...`);
+      await downloadFile(sqliteUrl, sqliteZipPath);
+    }
+    console.log('📦 Extracting f1db.sqlite via adm-zip...');
+    removeIfExists(dbPath);
+    removeIfExists(sqlitePath);
+    validateAndExtractZip(sqliteZipPath, cacheDir);
+    if (fs.existsSync(dbPath) && !fs.existsSync(sqlitePath)) {
+      fs.renameSync(dbPath, sqlitePath);
+    }
+    if (!fs.existsSync(sqlitePath)) {
+      throw new Error(`f1db.sqlite not found after extracting ${sqliteZipPath}`);
+    }
+  }
+
+  if (!options.preserveExistingTagStamp) {
+    fs.writeFileSync(tagStampPath, `${releaseTag}\n`, 'utf-8');
+  }
+
+  return sqlitePath;
+}
+
+/**
  * Main extraction orchestrator with release-tag-aware cache invalidation.
  */
 export async function extractF1Datasets(
@@ -212,23 +269,9 @@ export async function extractF1Datasets(
   }
 
   // 3. Ensure f1db.sqlite is provisioned for releaseTag
-  if (!fs.existsSync(sqlitePath) || cachedTag !== releaseTag) {
-    if (!fs.existsSync(sqliteZipPath)) {
-      const sqliteUrl = `https://github.com/${F1DB_REPO}/releases/download/v${releaseTag}/f1db-sqlite.zip`;
-      console.log(`🌐 Downloading F1DB SQLite artifact v${releaseTag}...`);
-      await downloadFile(sqliteUrl, sqliteZipPath);
-    }
-    console.log('📦 Extracting f1db.sqlite via adm-zip...');
-    removeIfExists(dbPath);
-    removeIfExists(sqlitePath);
-    validateAndExtractZip(sqliteZipPath, cacheDir);
-    if (fs.existsSync(dbPath) && !fs.existsSync(sqlitePath)) {
-      fs.renameSync(dbPath, sqlitePath);
-    }
-    if (!fs.existsSync(sqlitePath)) {
-      throw new Error(`f1db.sqlite not found after extracting ${sqliteZipPath}`);
-    }
-  }
+  await extractF1DBSqliteForTag(cacheDir, releaseTag, {
+    preserveExistingTagStamp: true,
+  });
 
   // Persist release tag stamp only after all extractions succeed
   fs.writeFileSync(tagStampPath, `${releaseTag}\n`, 'utf-8');
