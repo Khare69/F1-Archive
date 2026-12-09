@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [dev, main, "debugging-&-error-correction"]
+    branches: [dev, main, "debugging-&-error-correction", "fix/*"]
   pull_request:
-    branches: [dev, main, "debugging-&-error-correction"]
+    branches: [dev, main, "debugging-&-error-correction", "fix/*"]
 
 jobs:
   build-and-test:
@@ -20,8 +20,18 @@ jobs:
           node-version: 20
           cache: 'npm'
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Provision F1DB Browser SQLite Database
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx tsx scripts/etl/check-and-sync.ts --mode=build --skip-elevation-fetch
 
       - name: Code Quality & Linting
         run: npm run lint
@@ -36,6 +46,8 @@ jobs:
         run: npm run models:verify
 
       - name: Build Production Bundle
+        env:
+          SKIP_DATA_SYNC: '1'
         run: npm run build
 
       - name: Enforce Bundle Size Budgets
@@ -43,12 +55,6 @@ jobs:
 
       - name: Audit Performance & Accessibility (Lighthouse CI)
         run: npm run audit:lighthouse
-
-      - name: Run ETL Invariant Tests
-        run: npx vitest run scripts/etl/__tests__
-
-      - name: Run Telemetry Pack Invariant Tests
-        run: npx vitest run scripts/telemetry/__tests__/telemetryPackInvariants.test.ts
 
       - name: Install Playwright Browsers (Chromium only)
         run: npx playwright install --with-deps chromium

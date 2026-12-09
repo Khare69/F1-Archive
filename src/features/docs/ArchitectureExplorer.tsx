@@ -177,8 +177,8 @@ export const ArchitectureExplorer: React.FC = () => {
                   <CheckCircle className="w-4 h-4 text-emerald-400" /> Blender Python 5-Era Vehicle Lab
                 </h4>
                 <p className="text-xs text-neutral-300 leading-relaxed font-mono">
-                  Five historical era models (1950, 1967, 1988, 2014, 2026) exported via parametric Blender Python (bpy).
-                  Standardized native orientation (+X Nose, +Z Roof), real-world dimensions, and Draco compression under 1 MB.
+                  Five historical era models (1950s, 1988, 2004, 2024, 2026) exported via parametric Blender Python (bpy).
+                  Standardized native orientation (+X Nose, +Z Roof), real-world dimensions, and Draco compression under 1.5 MB total.
                 </p>
               </div>
             </div>
