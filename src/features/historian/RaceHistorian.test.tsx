@@ -283,6 +283,24 @@ describe('RaceHistorian Component', () => {
     expect(screen.getAllByRole('button', { name: /EXPORT JSON/i })).toHaveLength(1);
   });
 
+  it('keeps the results table visible by default when bar-chart presets or VQB queries resolve', async () => {
+    const { container } = renderWithRouter(<RaceHistorian />);
+
+    await waitFor(() => {
+      expect(container.querySelector('.historian-table')).toHaveTextContent('Lewis Hamilton');
+    });
+
+    fireEvent.change(screen.getByLabelText(/QUESTION TYPE/i), {
+      target: { value: 'most_poles' },
+    });
+
+    await waitFor(() => {
+      expect(container.querySelector('.historian-table')).toBeInTheDocument();
+      expect(container.querySelector('.historian-table')).toHaveTextContent('Lewis Hamilton');
+    });
+    expect(container.querySelector('.results-chart-wrapper')).not.toBeInTheDocument();
+  });
+
   it('skips ordinal and year columns when picking chart label and metric columns', () => {
     const picked = pickHistorianChartColumns([
       { key: 'position', label: 'POS', type: 'number' },

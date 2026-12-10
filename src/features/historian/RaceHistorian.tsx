@@ -91,7 +91,6 @@ export const RaceHistorian: React.FC = () => {
   }));
 
   const latestRequestIdRef = useRef<number>(0);
-  const manualViewOverrideRef = useRef<boolean>(false);
   const lastRetryRef = useRef<(() => void) | null>(null);
 
   // Populate live entity dropdowns from SQLite-WASM
@@ -131,9 +130,6 @@ export const RaceHistorian: React.FC = () => {
       const res = await executeNaturalLanguageQuery(queryText);
       if (reqId === latestRequestIdRef.current) {
         setQueryResult(res);
-        if (!manualViewOverrideRef.current) {
-          setActiveViewMode(res.chartType === 'bar' ? 'chart' : 'table');
-        }
         if (res.status !== 'unrecognized' && res.sql) {
           const displaySql = formatSqlWithBoundParamsForDisplay(res.sql, res.params || []);
           setEditorSql(displaySql);
@@ -153,7 +149,6 @@ export const RaceHistorian: React.FC = () => {
 
   const handleRunVisualQuery = useCallback(async (compiled: CompiledVisualQuery) => {
     lastRetryRef.current = () => handleRunVisualQuery(compiled);
-    manualViewOverrideRef.current = false;
     const reqId = ++latestRequestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
@@ -163,9 +158,6 @@ export const RaceHistorian: React.FC = () => {
       const res = await executeCompiledQuery(compiled);
       if (reqId === latestRequestIdRef.current) {
         setQueryResult(res);
-        if (!manualViewOverrideRef.current) {
-          setActiveViewMode(res.chartType === 'bar' ? 'chart' : 'table');
-        }
       }
     } catch (err: unknown) {
       if (reqId === latestRequestIdRef.current) {
@@ -194,9 +186,6 @@ export const RaceHistorian: React.FC = () => {
       const res = await executePreset(preset.id);
       if (reqId === latestRequestIdRef.current) {
         setQueryResult(res);
-        if (!manualViewOverrideRef.current) {
-          setActiveViewMode(res.chartType === 'bar' ? 'chart' : 'table');
-        }
       }
     } catch (err: unknown) {
       if (reqId === latestRequestIdRef.current) {
@@ -213,7 +202,6 @@ export const RaceHistorian: React.FC = () => {
   const handleRunRawSql = useCallback(async (sqlToRun: string) => {
     if (!sqlToRun.trim()) return;
     lastRetryRef.current = () => handleRunRawSql(sqlToRun);
-    manualViewOverrideRef.current = false;
     const reqId = ++latestRequestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
@@ -222,9 +210,6 @@ export const RaceHistorian: React.FC = () => {
       const res = await executeRawSql(sqlToRun);
       if (reqId === latestRequestIdRef.current) {
         setQueryResult(res);
-        if (!manualViewOverrideRef.current) {
-          setActiveViewMode(res.chartType === 'bar' ? 'chart' : 'table');
-        }
       }
     } catch (err: unknown) {
       if (reqId === latestRequestIdRef.current) {
@@ -261,7 +246,6 @@ export const RaceHistorian: React.FC = () => {
 
     if (urlQuery && urlQuery !== lastHandledUrlQueryRef.current) {
       lastHandledUrlQueryRef.current = urlQuery;
-      manualViewOverrideRef.current = false;
       setNaturalInput(urlQuery);
       runNaturalQuery(urlQuery);
     }
@@ -270,12 +254,10 @@ export const RaceHistorian: React.FC = () => {
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!naturalInput.trim()) return;
-    manualViewOverrideRef.current = false;
     runNaturalQuery(naturalInput);
   };
 
   const handleQuickRadioPrompt = (prompt: string) => {
-    manualViewOverrideRef.current = false;
     setNaturalInput(prompt);
     runNaturalQuery(prompt);
   };
@@ -458,10 +440,7 @@ export const RaceHistorian: React.FC = () => {
                     ? 'selected bg-white/15 text-white font-bold ring-1 ring-white/30 border-white/30'
                     : 'bg-white/[0.02] text-[#8494AB] border-white/5 hover:bg-white/[0.06] hover:text-white'
                 }`}
-                onClick={() => {
-                  manualViewOverrideRef.current = false;
-                  handleSelectPreset(preset.id);
-                }}
+                onClick={() => handleSelectPreset(preset.id)}
               >
                 <span className="preset-chip-title">{preset.title}</span>
               </button>
@@ -596,10 +575,7 @@ export const RaceHistorian: React.FC = () => {
                     ? 'active bg-white/15 text-white border-white/30 font-bold'
                     : 'bg-transparent text-[#8494AB] border-white/10 hover:text-white hover:bg-white/5'
                 }`}
-                onClick={() => {
-                  manualViewOverrideRef.current = true;
-                  setActiveViewMode('table');
-                }}
+                onClick={() => setActiveViewMode('table')}
               >
                 TABLE
               </button>
@@ -610,10 +586,7 @@ export const RaceHistorian: React.FC = () => {
                     ? 'active bg-white/15 text-white border-white/30 font-bold'
                     : 'bg-transparent text-[#8494AB] border-white/10 hover:text-white hover:bg-white/5'
                 }`}
-                onClick={() => {
-                  manualViewOverrideRef.current = true;
-                  setActiveViewMode('chart');
-                }}
+                onClick={() => setActiveViewMode('chart')}
               >
                 BAR CHART
               </button>
