@@ -161,6 +161,13 @@ npm run sync:data
 npm run build:browser-db
 ```
 
+### 4. Cloudflare Pages Deployment
+The production site is hosted at [https://f1-archive.pages.dev/](https://f1-archive.pages.dev/):
+- **Build command:** `npm run build`
+- **Build output directory:** `dist`
+- **Security & Caching headers:** Configured via [`public/_headers`](public/_headers)
+- **Automated post-race rebuilds:** Weekly F1DB syncs trigger a Cloudflare Pages rebuild via `CF_PAGES_DEPLOY_HOOK` in [`.github/workflows/sync-f1db.yml`](.github/workflows/sync-f1db.yml)
+
 ---
 
 ## 📜 Available Scripts
@@ -189,7 +196,7 @@ npm run build:browser-db
 ## 📂 Project Structure
 
 ```
-f1-project/
+F1-Archive/
 ├── .github/workflows/       # CI & weekly post-race F1DB sync workflows
 ├── docs/adr/                # Architectural Decision Records (0001–0005)
 ├── e2e/                     # Playwright end-to-end tests (app.spec.ts)
@@ -285,4 +292,4 @@ Detailed system architecture and data pipelines are elaborated in [ARCHITECTURE.
   - **2024 Ground Effect**: ["2024 Redbull RB20"](https://skfb.ly/pKW6t) by Dave Love SketchFab ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/))
   - **2026 Active Aero**: ["2026 Ferrari SF-26"](https://skfb.ly/pOxLv) by Dave Love SketchFab ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/))
 - **Driver Portraits**: Historical &amp; active driver portraits indexed from [Wikimedia Commons](https://commons.wikimedia.org/) via the [Wikipedia REST API](https://en.wikipedia.org/api/rest_v1/) under CC-BY-SA / public domain licenses, with offline SVG helmet fallbacks.
-- **Source Code**: The application code is open-source under the [MIT License](LICENSE).
+- **Source Code**: The application code is open-source under the [MIT License](LICENSES.md).
