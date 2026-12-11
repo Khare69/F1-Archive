@@ -1,6 +1,7 @@
 {
   "name": "f1-archive",
   "version": "1.1.0",
+  "homepage": "https://f1-archive.pages.dev/",
   "license": "MIT",
   "type": "module",
   "scripts": {

@@ -10,6 +10,11 @@
 </p>
 
 <p align="center">
+  <strong>Live Deployment: <a href="https://f1-archive.pages.dev/">https://f1-archive.pages.dev/</a></strong>
+</p>
+
+<p align="center">
+  <a href="https://f1-archive.pages.dev/"><img src="https://img.shields.io/badge/Cloudflare_Pages-Live_Demo-F38020?style=flat-square&logo=cloudflarepages&logoColor=white" alt="Live Demo on Cloudflare Pages" /></a>
   <img src="https://img.shields.io/badge/React-18.3.1-61DAFB?style=flat-square&logo=react&logoColor=white" alt="React 18" />
   <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.8" />
   <img src="https://img.shields.io/badge/Three.js-R174-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js R174" />
